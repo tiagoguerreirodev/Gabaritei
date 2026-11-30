@@ -7,17 +7,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rand::{Rng, seq::SliceRandom};
+use rand::{SeedableRng, rngs::StdRng, seq::SliceRandom};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::attempts::MAX_SELECTION_SESSION;
 use crate::error::{AppError, AppResult};
 use crate::ids::{AttemptId, CollectionId, QuestionId, TopicId};
 use crate::learning::{self, LatestStatus};
 use crate::ordering::cmp_pt;
-use crate::question_count::MIN_COUNT;
 
 /// What Banco has checked. Empty lists and `None` mean "no restriction"; the parts combine
 /// with AND, and the values inside one list with OR.
@@ -107,11 +105,84 @@ impl SessionOrder {
     }
 }
 
+/// How many questions a page, and so a session started from it, holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(try_from = "u32", into = "u32")]
+#[ts(export, type = "5 | 10 | 20")]
+pub enum PageSize {
+    Five,
+    Ten,
+    Twenty,
+}
+
+impl PageSize {
+    pub const ALL: [Self; 3] = [Self::Five, Self::Ten, Self::Twenty];
+
+    fn get(self) -> u32 {
+        match self {
+            Self::Five => 5,
+            Self::Ten => 10,
+            Self::Twenty => 20,
+        }
+    }
+
+    fn pages_for(self, questions: u32) -> u32 {
+        questions.div_ceil(self.get())
+    }
+}
+
+impl TryFrom<u32> for PageSize {
+    type Error = String;
+
+    fn try_from(value: u32) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|size| size.get() == value)
+            .ok_or_else(|| "Escolha 5, 10 ou 20 questões por página.".into())
+    }
+}
+
+impl From<PageSize> for u32 {
+    fn from(size: PageSize) -> Self {
+        size.get()
+    }
+}
+
+/// One page of the ordered, free questions of a filter. The `seed` fixes every random choice
+/// of the order, so the pages of one seed never overlap; Banco keeps it in the URL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PageRequest {
+    /// Starts at 1.
+    pub page: u32,
+    pub per_page: PageSize,
+    pub seed: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PageCount {
+    pub per_page: PageSize,
+    pub pages: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AreaCount {
     pub area: String,
+    pub questions: u32,
+}
+
+/// A matter is only unique inside its area.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MatterCount {
+    pub area: String,
+    pub matter: String,
     pub questions: u32,
 }
 
@@ -145,7 +216,13 @@ pub struct SelectionSummary {
     pub by_status: Vec<StatusCount>,
     /// Ignores the topic filter, so each topic shows what checking it would give.
     pub by_topic: Vec<TopicCount>,
+    /// Like `by_topic`, per area: a question under several topics of one area counts once.
+    pub area_choices: Vec<AreaCount>,
+    /// Like `area_choices`, per matter.
+    pub matter_choices: Vec<MatterCount>,
     pub allowed_orders: Vec<SessionOrder>,
+    /// Pages of the free questions (`matching` minus `in_open_attempt`), for each page size.
+    pub pages_by_size: Vec<PageCount>,
 }
 
 pub fn summary(
@@ -156,20 +233,7 @@ pub fn summary(
     let candidates = load_candidates(conn, filter, now)?;
     let matching: Vec<&Candidate> = candidates.iter().filter(|c| c.matches(filter)).collect();
 
-    let mut by_area: HashMap<&str, u32> = HashMap::new();
-    for candidate in &matching {
-        for area in candidate.areas() {
-            *by_area.entry(area).or_default() += 1;
-        }
-    }
-    let mut by_area: Vec<AreaCount> = by_area
-        .into_iter()
-        .map(|(area, questions)| AreaCount {
-            area: area.to_owned(),
-            questions,
-        })
-        .collect();
-    by_area.sort_by(|a, b| cmp_pt(&a.area, &b.area));
+    let by_area = area_counts(&matching);
 
     let by_status = StudyStatus::ALL
         .iter()
@@ -181,10 +245,11 @@ pub fn summary(
         })
         .collect();
 
+    let in_status: Vec<&Candidate> = candidates.iter().filter(|c| c.has_status(filter)).collect();
     let mut by_topic: HashMap<TopicId, u32> = HashMap::new();
-    for candidate in candidates.iter().filter(|c| c.has_status(filter)) {
-        for (topic_id, _) in &candidate.topics {
-            *by_topic.entry(*topic_id).or_default() += 1;
+    for candidate in &in_status {
+        for topic in &candidate.topics {
+            *by_topic.entry(topic.id).or_default() += 1;
         }
     }
     let mut by_topic: Vec<TopicCount> = by_topic
@@ -196,50 +261,112 @@ pub fn summary(
         .collect();
     by_topic.sort_by_key(|entry| entry.topic_id);
 
+    let in_open_attempt = matching.iter().filter(|c| c.held).count() as u32;
+    let free = matching.len() as u32 - in_open_attempt;
+    let pages_by_size = PageSize::ALL
+        .into_iter()
+        .map(|per_page| PageCount {
+            per_page,
+            pages: per_page.pages_for(free),
+        })
+        .collect();
+
     Ok(SelectionSummary {
         matching: matching.len() as u32,
-        in_open_attempt: matching.iter().filter(|c| c.held).count() as u32,
+        in_open_attempt,
         by_area,
         by_status,
         by_topic,
+        area_choices: area_counts(&in_status),
+        matter_choices: matter_counts(&in_status),
         allowed_orders: SessionOrder::allowed_for(&filter.statuses),
+        pages_by_size,
     })
 }
 
-/// Up to `count` questions matching the filter, not held by an open attempt, in `order`.
+fn area_counts(candidates: &[&Candidate]) -> Vec<AreaCount> {
+    let mut counts: HashMap<&str, u32> = HashMap::new();
+    for candidate in candidates {
+        for area in candidate.areas() {
+            *counts.entry(area).or_default() += 1;
+        }
+    }
+    let mut counts: Vec<AreaCount> = counts
+        .into_iter()
+        .map(|(area, questions)| AreaCount {
+            area: area.to_owned(),
+            questions,
+        })
+        .collect();
+    counts.sort_by(|a, b| cmp_pt(&a.area, &b.area));
+    counts
+}
+
+fn matter_counts(candidates: &[&Candidate]) -> Vec<MatterCount> {
+    let mut counts: HashMap<(&str, &str), u32> = HashMap::new();
+    for candidate in candidates {
+        for (area, matter) in candidate.matters() {
+            *counts.entry((area, matter)).or_default() += 1;
+        }
+    }
+    let mut counts: Vec<MatterCount> = counts
+        .into_iter()
+        .map(|((area, matter), questions)| MatterCount {
+            area: area.to_owned(),
+            matter: matter.to_owned(),
+            questions,
+        })
+        .collect();
+    counts.sort_by(|a, b| cmp_pt(&a.area, &b.area).then_with(|| cmp_pt(&a.matter, &b.matter)));
+    counts
+}
+
+/// The questions of one page: the free questions matching the filter (not held by an open
+/// attempt), in `order`, cut into pages of `request.per_page`. Page 1 of an empty list is empty;
+/// any other page past the end is refused.
 pub(crate) fn pick(
     conn: &Connection,
     filter: &QuestionFilter,
-    count: u32,
     order: SessionOrder,
+    request: PageRequest,
     now: &str,
-    rng: &mut impl Rng,
 ) -> AppResult<Vec<QuestionId>> {
-    if !(MIN_COUNT..=MAX_SELECTION_SESSION).contains(&count) {
-        return Err(AppError::Invalid(format!(
-            "Escolha de {MIN_COUNT} a {MAX_SELECTION_SESSION} questões."
-        )));
-    }
     if !SessionOrder::allowed_for(&filter.statuses).contains(&order) {
         let message = order
             .requirement()
             .unwrap_or("Ordem não permitida para este filtro.");
         return Err(AppError::Invalid(message.into()));
     }
-    let mut free: Vec<Candidate> = load_candidates(conn, filter, now)?
+    // Shuffle every match, held ones included, so the order depends only on the matching set
+    // and the seed, not on which questions an open attempt holds right now.
+    let mut matching: Vec<Candidate> = load_candidates(conn, filter, now)?
         .into_iter()
-        .filter(|c| c.matches(filter) && !c.held)
+        .filter(|c| c.matches(filter))
         .collect();
-    free.shuffle(rng);
+    matching.shuffle(&mut StdRng::seed_from_u64(request.seed.into()));
+    let free: Vec<Candidate> = matching.into_iter().filter(|c| !c.held).collect();
     let ordered = match order {
         SessionOrder::Random => free,
         SessionOrder::UnseenFirst => unseen_first(free, |c| c.last_answered.clone()),
         SessionOrder::RecentErrorsFirst => recent_errors_first(free),
         SessionOrder::DueFirst => due_first(free),
     };
+    page_of(ordered, request)
+}
+
+fn page_of(ordered: Vec<Candidate>, request: PageRequest) -> AppResult<Vec<QuestionId>> {
+    let pages = request.per_page.pages_for(ordered.len() as u32);
+    if request.page == 0 || (request.page > pages.max(1)) {
+        return Err(AppError::Invalid(format!(
+            "A página {} não existe: há {pages} no total.",
+            request.page
+        )));
+    }
+    let size = request.per_page.get() as usize;
     Ok(ordered
         .into_iter()
-        .take(count as usize)
+        .skip((request.page as usize - 1) * size)
+        .take(size)
         .map(|c| c.id)
         .collect())
 }
@@ -301,10 +428,17 @@ struct QuestionFacts {
     flagged: bool,
 }
 
+/// A topic with the area and matter above it.
+struct TopicPlace {
+    id: TopicId,
+    area: String,
+    matter: String,
+}
+
 struct Candidate {
     id: QuestionId,
-    /// Every topic the question is under, with its area.
-    topics: Vec<(TopicId, String)>,
+    /// Every topic the question is under.
+    topics: Vec<TopicPlace>,
     facts: QuestionFacts,
     held: bool,
     last_answered: Option<String>,
@@ -322,7 +456,7 @@ impl Candidate {
             || self
                 .topics
                 .iter()
-                .any(|(id, _)| filter.topic_ids.contains(id))
+                .any(|topic| filter.topic_ids.contains(&topic.id))
     }
 
     fn has_status(&self, filter: &QuestionFilter) -> bool {
@@ -330,7 +464,17 @@ impl Candidate {
     }
 
     fn areas(&self) -> HashSet<&str> {
-        self.topics.iter().map(|(_, area)| area.as_str()).collect()
+        self.topics
+            .iter()
+            .map(|topic| topic.area.as_str())
+            .collect()
+    }
+
+    fn matters(&self) -> HashSet<(&str, &str)> {
+        self.topics
+            .iter()
+            .map(|topic| (topic.area.as_str(), topic.matter.as_str()))
+            .collect()
     }
 }
 
@@ -411,18 +555,23 @@ fn question_set(
     Ok(ids)
 }
 
-fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<(TopicId, String)>>> {
+fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<TopicPlace>>> {
     let mut stmt = conn.prepare(
-        "SELECT qt.question_id, t.id, t.area FROM question_topics qt
+        "SELECT qt.question_id, t.id, t.area, t.matter FROM question_topics qt
          JOIN topics t ON t.id = qt.topic_id",
     )?;
-    let mut topics: HashMap<QuestionId, Vec<(TopicId, String)>> = HashMap::new();
-    for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
-        let (question_id, topic_id, area) = row?;
-        topics
-            .entry(question_id)
-            .or_default()
-            .push((topic_id, area));
+    let mut topics: HashMap<QuestionId, Vec<TopicPlace>> = HashMap::new();
+    let rows = stmt.query_map([], |r| {
+        let place = TopicPlace {
+            id: r.get(1)?,
+            area: r.get(2)?,
+            matter: r.get(3)?,
+        };
+        Ok((r.get::<_, QuestionId>(0)?, place))
+    })?;
+    for row in rows {
+        let (question_id, place) = row?;
+        topics.entry(question_id).or_default().push(place);
     }
     Ok(topics)
 }

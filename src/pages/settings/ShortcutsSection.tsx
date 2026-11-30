@@ -22,7 +22,7 @@ export default function ShortcutsSection() {
   };
 
   return (
-    <section class="card" aria-labelledby="shortcuts-title">
+    <section class="card card-wide" aria-labelledby="shortcuts-title">
       <h2 id="shortcuts-title">Resolver</h2>
       <div class="choice-group">
         <label>

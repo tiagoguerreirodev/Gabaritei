@@ -27,6 +27,8 @@ export const summary: SelectionSummary = {
   matching: 140,
   inOpenAttempt: 0,
   byArea: [{ area: "Direito", questions: 140 }],
+  areaChoices: [{ area: "Direito", questions: 140 }],
+  matterChoices: [{ area: "Direito", matter: "Constitucional", questions: 140 }],
   byStatus: [
     { status: "unseen", questions: 61 },
     { status: "wrong", questions: 22 },
@@ -39,4 +41,9 @@ export const summary: SelectionSummary = {
     { topicId: 2, questions: 40 },
   ],
   allowedOrders: ["unseenFirst", "random"],
+  pagesBySize: [
+    { perPage: 5, pages: 28 },
+    { perPage: 10, pages: 14 },
+    { perPage: 20, pages: 7 },
+  ],
 };

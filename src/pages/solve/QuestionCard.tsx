@@ -5,6 +5,7 @@ import type { RecheckView } from "../../bindings/RecheckView";
 import type { ResponseView } from "../../bindings/ResponseView";
 import QuestionImage from "../../components/QuestionImage";
 import RichText from "../../components/RichText";
+import { ScissorsIcon } from "../../components/icons";
 import { optionLetters } from "../../format";
 import { outcomeText, questionTypeLabel } from "../../labels";
 import RecheckPanel from "./RecheckPanel";
@@ -143,7 +144,7 @@ export default function QuestionCard(props: {
           Escolha a letra da alternativa a eliminar.
         </p>
       </Show>
-      <ol class="options">
+      <ol classList={{ options: true, "is-answered": locked() }}>
         <For each={props.question.options}>
           {(option, index) => {
             const letter = () => letters()[index()];
@@ -154,7 +155,18 @@ export default function QuestionCard(props: {
             const isKey = () => outcomeShown() && reveal()?.answerId === option.id;
             const isWrong = () => outcomeShown() && selected() && !isKey();
             return (
-              <li>
+              <li class="option-row">
+                <button
+                  type="button"
+                  class="option-eliminate"
+                  aria-label={`${eliminated() ? "Restaurar" : "Descartar"} alternativa ${letter()}`}
+                  title={`${eliminated() ? "Restaurar" : "Descartar"} alternativa ${letter()}`}
+                  aria-pressed={eliminated()}
+                  disabled={locked()}
+                  onClick={() => props.onEliminate(option.id)}
+                >
+                  <ScissorsIcon />
+                </button>
                 <button
                   type="button"
                   classList={{
@@ -193,16 +205,6 @@ export default function QuestionCard(props: {
                       <span aria-hidden="true">✗ </span>Sua resposta
                     </span>
                   </Show>
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost option-eliminate"
-                  aria-label={`${eliminated() ? "Restaurar" : "Eliminar"} alternativa ${letter()}`}
-                  aria-pressed={eliminated()}
-                  disabled={locked()}
-                  onClick={() => props.onEliminate(option.id)}
-                >
-                  ✕
                 </button>
               </li>
             );

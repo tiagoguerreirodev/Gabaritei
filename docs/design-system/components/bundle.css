@@ -711,6 +711,69 @@ a {
   color: var(--muted);
   text-decoration: line-through;
 }
+/* Eliminate: a scissors button outside the option, on its left, vertically centred */
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.option-row > .option {
+  flex: 1;
+  min-width: 0;
+}
+.option-eliminate {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+/* Shown only while the pointer is over the row; keyboard focus also reveals it.
+   Touch screens have no hover, so there it stays visible. */
+.option-row:hover > .option-eliminate,
+.option-row:focus-within > .option-eliminate {
+  opacity: 1;
+}
+@media (hover: none) {
+  .option-eliminate {
+    opacity: 1;
+  }
+}
+/* Eliminating only makes sense while solving: once answered, the button goes away
+   (visibility keeps its space so the options don't shift, and takes it out of tab order). */
+.options.is-answered .option-eliminate {
+  visibility: hidden;
+}
+.option-eliminate .icon {
+  width: 18px;
+  height: 18px;
+}
+.option-eliminate:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.option-eliminate[aria-pressed="true"] {
+  color: var(--danger);
+}
+@media (hover: none) {
+  .option-eliminate {
+    opacity: 1;
+  }
+}
+.options.is-answered .option-eliminate {
+  visibility: hidden;
+}
 
 /* ---- Sheet: the question as a printed answer-sheet page, not a boxed card ---- */
 .solve-layout {

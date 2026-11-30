@@ -1,42 +1,173 @@
-<!-- @dsCard group="Answering" height=420 -->
+<!-- @dsCard group="Answering" height=500 -->
 <style>
   body {
     padding: 16px;
     background: var(--bg);
   }
+  .group-label {
+    display: block;
+    margin: 0 0 8px;
+  }
+  .group-label + .options {
+    margin-bottom: 24px;
+  }
 </style>
+<span class="label group-label">Resolvendo</span>
 <ul class="options" style="max-width: var(--measure)">
-  <li>
+  <li class="option-row">
+    <button
+      class="option-eliminate"
+      type="button"
+      aria-pressed="false"
+      aria-label="Descartar alternativa A"
+      title="Descartar alternativa A"
+    >
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    </button>
     <button class="option">
       <span class="bubble">A</span
       ><span class="option-text">O ato vinculado admite juízo de conveniência e oportunidade.</span>
     </button>
   </li>
-  <li>
+  <li class="option-row">
+    <button
+      class="option-eliminate"
+      type="button"
+      aria-pressed="true"
+      aria-label="Restaurar alternativa D"
+      title="Restaurar alternativa D"
+    >
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    </button>
+    <button class="option is-eliminated">
+      <span class="bubble">D</span
+      ><span class="option-text">A homologação é ato discricionário.</span>
+    </button>
+  </li>
+  <li class="option-row">
+    <button
+      class="option-eliminate"
+      type="button"
+      aria-pressed="false"
+      aria-label="Descartar alternativa E"
+      title="Descartar alternativa E"
+    >
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    </button>
+    <button class="option is-selected">
+      <span class="bubble is-filled">E</span
+      ><span class="option-text">A convalidação alcança vícios de competência exclusiva.</span>
+    </button>
+  </li>
+</ul>
+<span class="label group-label">Após a correção</span>
+<ul class="options is-answered" style="max-width: var(--measure)">
+  <li class="option-row">
+    <button
+      class="option-eliminate"
+      type="button"
+      aria-pressed="false"
+      aria-label="Descartar alternativa B"
+      title="Descartar alternativa B"
+    >
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    </button>
     <button class="option is-wrong">
       <span class="bubble is-filled is-wrong">B</span
       ><span class="option-text">A revogação produz efeitos retroativos.</span
       ><span class="option-note">Sua resposta</span>
     </button>
   </li>
-  <li>
+  <li class="option-row">
+    <button
+      class="option-eliminate"
+      type="button"
+      aria-pressed="false"
+      aria-label="Descartar alternativa C"
+      title="Descartar alternativa C"
+    >
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    </button>
     <button class="option is-correct">
       <span class="bubble is-key">C</span
       ><span class="option-text"
         >A anulação pode ser feita pela própria Administração, de ofício.</span
       ><span class="option-note">Gabarito</span>
-    </button>
-  </li>
-  <li>
-    <button class="option is-eliminated">
-      <span class="bubble">D</span
-      ><span class="option-text">A homologação é ato discricionário.</span>
-    </button>
-  </li>
-  <li>
-    <button class="option is-selected">
-      <span class="bubble is-filled">E</span
-      ><span class="option-text">A convalidação alcança vícios de competência exclusiva.</span>
     </button>
   </li>
 </ul>

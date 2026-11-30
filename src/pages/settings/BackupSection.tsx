@@ -93,7 +93,7 @@ export default function BackupSection(props: {
     });
 
   return (
-    <section class="card" aria-labelledby="backup-title">
+    <section class="card card-wide" aria-labelledby="backup-title">
       <h2 id="backup-title">Backups</h2>
       <p class="muted">
         O Gabaritei faz um backup por dia enquanto está aberto e guarda os 7 mais recentes. Os

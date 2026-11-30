@@ -7,17 +7,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rand::{Rng, seq::SliceRandom};
+use rand::{SeedableRng, rngs::StdRng, seq::SliceRandom};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::attempts::MAX_SELECTION_SESSION;
 use crate::error::{AppError, AppResult};
 use crate::ids::{AttemptId, CollectionId, QuestionId, TopicId};
 use crate::learning::{self, LatestStatus};
 use crate::ordering::cmp_pt;
-use crate::question_count::MIN_COUNT;
 
 /// What Banco has checked. Empty lists and `None` mean "no restriction"; the parts combine
 /// with AND, and the values inside one list with OR.
@@ -107,6 +105,69 @@ impl SessionOrder {
     }
 }
 
+/// How many questions a page, and so a session started from it, holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(try_from = "u32", into = "u32")]
+#[ts(export, type = "5 | 10 | 20")]
+pub enum PageSize {
+    Five,
+    Ten,
+    Twenty,
+}
+
+impl PageSize {
+    pub const ALL: [Self; 3] = [Self::Five, Self::Ten, Self::Twenty];
+
+    fn get(self) -> u32 {
+        match self {
+            Self::Five => 5,
+            Self::Ten => 10,
+            Self::Twenty => 20,
+        }
+    }
+
+    fn pages_for(self, questions: u32) -> u32 {
+        questions.div_ceil(self.get())
+    }
+}
+
+impl TryFrom<u32> for PageSize {
+    type Error = String;
+
+    fn try_from(value: u32) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|size| size.get() == value)
+            .ok_or_else(|| "Escolha 5, 10 ou 20 questões por página.".into())
+    }
+}
+
+impl From<PageSize> for u32 {
+    fn from(size: PageSize) -> Self {
+        size.get()
+    }
+}
+
+/// One page of the ordered, free questions of a filter. The `seed` fixes every random choice
+/// of the order, so the pages of one seed never overlap; Banco keeps it in the URL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PageRequest {
+    /// Starts at 1.
+    pub page: u32,
+    pub per_page: PageSize,
+    pub seed: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PageCount {
+    pub per_page: PageSize,
+    pub pages: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -146,6 +207,8 @@ pub struct SelectionSummary {
     /// Ignores the topic filter, so each topic shows what checking it would give.
     pub by_topic: Vec<TopicCount>,
     pub allowed_orders: Vec<SessionOrder>,
+    /// Pages of the free questions (`matching` minus `in_open_attempt`), for each page size.
+    pub pages_by_size: Vec<PageCount>,
 }
 
 pub fn summary(
@@ -196,30 +259,37 @@ pub fn summary(
         .collect();
     by_topic.sort_by_key(|entry| entry.topic_id);
 
+    let in_open_attempt = matching.iter().filter(|c| c.held).count() as u32;
+    let free = matching.len() as u32 - in_open_attempt;
+    let pages_by_size = PageSize::ALL
+        .into_iter()
+        .map(|per_page| PageCount {
+            per_page,
+            pages: per_page.pages_for(free),
+        })
+        .collect();
+
     Ok(SelectionSummary {
         matching: matching.len() as u32,
-        in_open_attempt: matching.iter().filter(|c| c.held).count() as u32,
+        in_open_attempt,
         by_area,
         by_status,
         by_topic,
         allowed_orders: SessionOrder::allowed_for(&filter.statuses),
+        pages_by_size,
     })
 }
 
-/// Up to `count` questions matching the filter, not held by an open attempt, in `order`.
+/// The questions of one page: the free questions matching the filter (not held by an open
+/// attempt), in `order`, cut into pages of `request.per_page`. Page 1 of an empty list is empty;
+/// any other page past the end is refused.
 pub(crate) fn pick(
     conn: &Connection,
     filter: &QuestionFilter,
-    count: u32,
     order: SessionOrder,
+    request: PageRequest,
     now: &str,
-    rng: &mut impl Rng,
 ) -> AppResult<Vec<QuestionId>> {
-    if !(MIN_COUNT..=MAX_SELECTION_SESSION).contains(&count) {
-        return Err(AppError::Invalid(format!(
-            "Escolha de {MIN_COUNT} a {MAX_SELECTION_SESSION} questões."
-        )));
-    }
     if !SessionOrder::allowed_for(&filter.statuses).contains(&order) {
         let message = order
             .requirement()
@@ -230,16 +300,29 @@ pub(crate) fn pick(
         .into_iter()
         .filter(|c| c.matches(filter) && !c.held)
         .collect();
-    free.shuffle(rng);
+    free.shuffle(&mut StdRng::seed_from_u64(request.seed.into()));
     let ordered = match order {
         SessionOrder::Random => free,
         SessionOrder::UnseenFirst => unseen_first(free, |c| c.last_answered.clone()),
         SessionOrder::RecentErrorsFirst => recent_errors_first(free),
         SessionOrder::DueFirst => due_first(free),
     };
+    page_of(ordered, request)
+}
+
+fn page_of(ordered: Vec<Candidate>, request: PageRequest) -> AppResult<Vec<QuestionId>> {
+    let pages = request.per_page.pages_for(ordered.len() as u32);
+    if request.page == 0 || (request.page > pages.max(1)) {
+        return Err(AppError::Invalid(format!(
+            "A página {} não existe: há {pages} no total.",
+            request.page
+        )));
+    }
+    let size = request.per_page.get() as usize;
     Ok(ordered
         .into_iter()
-        .take(count as usize)
+        .skip((request.page as usize - 1) * size)
+        .take(size)
         .map(|c| c.id)
         .collect())
 }

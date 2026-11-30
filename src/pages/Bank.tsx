@@ -33,8 +33,12 @@ export default function Bank() {
   /** The latest summary, or nothing if loading failed (reading a failed resource throws). */
   const currentSummary = () => (summary.error ? undefined : summary.latest);
 
-  const update = (change: Partial<BancoState>) =>
-    setParams(bancoSearch({ ...state(), ...change }), { replace: true });
+  /** Any change but the page itself or the mode goes back to page 1 with a new seed. */
+  const update = (change: Partial<BancoState>) => {
+    const keepsPage = Object.keys(change).every((key) => ["page", "seed", "mode"].includes(key));
+    const reset = keepsPage ? {} : { page: 1, seed: null };
+    setParams(bancoSearch({ ...state(), ...reset, ...change }), { replace: true });
+  };
   const updateFilter = (change: Partial<QuestionFilter>) =>
     update({ filter: { ...state().filter, ...change } });
   const clearFilters = () => update({ filter: emptyFilter });
@@ -150,6 +154,11 @@ export default function Bank() {
                       filter={state().filter}
                       order={state().order}
                       mode={state().mode}
+                      page={state().page}
+                      perPage={state().perPage}
+                      seed={state().seed}
+                      onPage={(page, seed) => update({ page, seed })}
+                      onPerPage={(perPage) => update({ perPage })}
                       onOrder={(order: SessionOrder) => update({ order })}
                       onMode={(mode: FeedbackMode) => update({ mode })}
                     />

@@ -13,6 +13,9 @@ describe("Banco URL state", () => {
       },
       order: "random",
       mode: "exam",
+      page: 3,
+      perPage: 10,
+      seed: 42,
     };
     expect(parseBanco(bancoSearch(state))).toEqual(state);
   });
@@ -23,11 +26,17 @@ describe("Banco URL state", () => {
       assuntos: "3,x,-1",
       ordem: "sideways",
       modo: "race",
+      porpagina: "7",
+      pagina: "0",
+      semente: "x",
     });
     expect(parsed).toEqual({
       filter: { ...emptyFilter, topicIds: [3], statuses: ["wrong"] },
       order: null,
       mode: "study",
+      page: 1,
+      perPage: 20,
+      seed: null,
     });
   });
 
@@ -39,6 +48,9 @@ describe("Banco URL state", () => {
       tentativa: undefined,
       ordem: undefined,
       modo: undefined,
+      pagina: undefined,
+      porpagina: undefined,
+      semente: undefined,
     });
   });
 

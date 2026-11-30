@@ -1086,7 +1086,7 @@ mod tests {
             .call(
                 "session_start",
                 json!({ "request": {
-                    "source": { "kind": "filter", "filter": { "topicIds": [topic_id] }, "count": 1, "order": "unseenFirst" },
+                    "source": { "kind": "filter", "filter": { "topicIds": [topic_id] }, "order": "unseenFirst", "page": { "page": 1, "perPage": 5, "seed": 1 } },
                     "feedbackMode": "study"
                 } }),
             )

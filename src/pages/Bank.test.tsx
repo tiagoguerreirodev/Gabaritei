@@ -24,7 +24,6 @@ function backend(options: Handlers & { tree?: TopicTree; failSummary?: boolean }
       if (options.failSummary) return Promise.reject({ message: "Falhou ao contar." });
       return options.summaryFor ? options.summaryFor(filter) : summary;
     }
-    if (command === "question_count_limits") return { min: 1, max: 140, initial: 20 };
   });
   return filters;
 }

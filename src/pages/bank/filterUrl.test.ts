@@ -15,6 +15,9 @@ describe("Banco URL state", () => {
       matters: ["Direito › Constitucional"],
       order: "random",
       mode: "exam",
+      page: 3,
+      perPage: 10,
+      seed: 42,
     };
     expect(parseBanco(bancoSearch(state))).toEqual(state);
   });
@@ -25,6 +28,9 @@ describe("Banco URL state", () => {
       assuntos: "3,x,-1",
       ordem: "sideways",
       modo: "race",
+      porpagina: "7",
+      pagina: "0",
+      semente: "x",
     });
     expect(parsed).toEqual({
       filter: { ...emptyFilter, topicIds: [3], statuses: ["wrong"] },
@@ -32,7 +38,15 @@ describe("Banco URL state", () => {
       matters: [],
       order: null,
       mode: "study",
+      page: 1,
+      perPage: 20,
+      seed: null,
     });
+  });
+
+  it("ignores_a_seed_the_backend_cannot_take", () => {
+    expect(parseBanco({ semente: "4294967296" }).seed).toBeNull();
+    expect(parseBanco({ semente: "4294967295" }).seed).toBe(4294967295);
   });
 
   it("omits_empty_fields", () => {
@@ -45,6 +59,9 @@ describe("Banco URL state", () => {
       tentativa: undefined,
       ordem: undefined,
       modo: undefined,
+      pagina: undefined,
+      porpagina: undefined,
+      semente: undefined,
     });
   });
 

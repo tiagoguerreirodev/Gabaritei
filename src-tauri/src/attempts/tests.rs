@@ -2,7 +2,7 @@ use super::*;
 use crate::bank::question::tests::{boolean, multiple};
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
-use crate::selection::{QuestionFilter, SessionOrder, StudyStatus};
+use crate::selection::{PageRequest, PageSize, QuestionFilter, SessionOrder, StudyStatus};
 use rand::SeedableRng;
 
 const T0: &str = "2026-11-20T10:00:00.000Z";
@@ -522,15 +522,24 @@ fn sessions_keep_boolean_options_in_order() {
     }
 }
 
+/// The first page of twenty.
+fn first_page() -> PageRequest {
+    PageRequest {
+        page: 1,
+        per_page: PageSize::Twenty,
+        seed: 0,
+    }
+}
+
 /// A single-topic Banco session, newest unseen first.
-fn topic_source(topic_id: TopicId, count: u32) -> SessionSource {
+fn topic_source(topic_id: TopicId) -> SessionSource {
     SessionSource::Filter {
         filter: QuestionFilter {
             topic_ids: vec![topic_id],
             ..QuestionFilter::default()
         },
-        count,
         order: SessionOrder::UnseenFirst,
+        page: first_page(),
     }
 }
 
@@ -584,8 +593,8 @@ fn empty_sources_are_a_pt_br_error() {
             statuses: vec![StudyStatus::Due],
             ..QuestionFilter::default()
         },
-        count: 5,
         order: SessionOrder::DueFirst,
+        page: first_page(),
     };
     let result = db.transaction(|tx| {
         start(
@@ -706,7 +715,7 @@ fn filter_sessions_skip_annulled_questions() {
             start(
                 tx,
                 &SessionStart {
-                    source: topic_source(topic_id, 10),
+                    source: topic_source(topic_id),
                     feedback_mode: FeedbackMode::Exam,
                 },
                 T2,
@@ -782,7 +791,7 @@ fn active_lists_unfinished_attempts_newest_first_with_counts_only() {
             start(
                 tx,
                 &SessionStart {
-                    source: topic_source(topic_id, 2),
+                    source: topic_source(topic_id),
                     feedback_mode: FeedbackMode::Study,
                 },
                 T2,
@@ -814,7 +823,7 @@ fn active_lists_unfinished_attempts_newest_first_with_counts_only() {
     assert_eq!(
         summary,
         [
-            (&topic.id, "Controle de constitucionalidade", 0, 2),
+            (&topic.id, "Controle de constitucionalidade", 0, 4),
             (&exam.id, "Caderno de teste", 1, 4),
         ],
         "newest first; the exam counts its answered question but reveals nothing"
@@ -881,20 +890,20 @@ fn progress_counts_use_the_saved_choice() {
     }
 }
 
-fn start_filter(db: &Database, filter: QuestionFilter, count: u32) -> AppResult<AttemptView> {
+fn start_filter(db: &Database, filter: QuestionFilter) -> AppResult<AttemptView> {
     db.transaction(|tx| {
         start(
             tx,
             &SessionStart {
                 source: SessionSource::Filter {
                     filter,
-                    count,
                     order: SessionOrder::Random,
+                    page: first_page(),
                 },
                 feedback_mode: FeedbackMode::Study,
             },
             T0,
-            &mut rand::rngs::StdRng::seed_from_u64(0),
+            &mut rand::rngs::StdRng::seed_from_u64(9),
         )
     })
 }
@@ -908,12 +917,12 @@ fn a_filter_session_stores_its_filter() {
         ..QuestionFilter::default()
     };
 
-    let started = start_filter(&db, filter.clone(), 3).unwrap();
+    let started = start_filter(&db, filter.clone()).unwrap();
     let loaded = db.with(|conn| load(conn, &started.id)).unwrap();
 
     assert_eq!(loaded.source_kind, SourceKind::Filter);
     assert_eq!(loaded.source_ref, Some(SourceRef::Filter(filter)));
-    assert_eq!(loaded.questions.len(), 3);
+    assert_eq!(loaded.questions.len(), 4);
 }
 
 #[test]
@@ -923,7 +932,7 @@ fn a_filter_session_is_titled_from_its_filter() {
         .with(|c| Ok(c.query_row("SELECT id FROM topics", [], |r| r.get(0))?))
         .unwrap();
     let title_of = |filter| {
-        let view = start_filter(&db, filter, 1)?;
+        let view = start_filter(&db, filter)?;
         db.transaction(|tx| abandon(tx, &view.id))?;
         Ok::<_, AppError>(view.title)
     };
@@ -967,7 +976,7 @@ fn a_redo_session_is_titled_after_its_attempt() {
         ..QuestionFilter::default()
     };
 
-    let view = start_filter(&db, redo, 2).unwrap();
+    let view = start_filter(&db, redo).unwrap();
 
     assert_eq!(view.title, "Refazer: Caderno de teste");
 }
@@ -977,7 +986,7 @@ fn a_filter_whose_questions_are_all_held_is_refused() {
     let (db, _) = bank();
     start_collection(&db, FeedbackMode::Study);
 
-    let refused = start_filter(&db, QuestionFilter::default(), 5);
+    let refused = start_filter(&db, QuestionFilter::default());
 
     assert_eq!(
         refused.unwrap_err().detail(),
@@ -986,16 +995,35 @@ fn a_filter_whose_questions_are_all_held_is_refused() {
 }
 
 #[test]
-fn a_filter_count_outside_one_to_200_is_refused() {
+fn a_filter_page_past_the_end_is_refused() {
     let (db, _) = bank();
+    let source = SessionSource::Filter {
+        filter: QuestionFilter::default(),
+        order: SessionOrder::Random,
+        page: PageRequest {
+            page: 99,
+            ..first_page()
+        },
+    };
 
-    for count in [0, 201] {
-        let refused = start_filter(&db, QuestionFilter::default(), count);
-        assert_eq!(
-            refused.unwrap_err().detail(),
-            "Escolha de 1 a 200 questões."
-        );
-    }
+    let refused = db.transaction(|tx| {
+        start(
+            tx,
+            &SessionStart {
+                source,
+                feedback_mode: FeedbackMode::Study,
+            },
+            T0,
+            &mut rand::rngs::StdRng::seed_from_u64(0),
+        )
+    });
+
+    assert!(
+        refused
+            .unwrap_err()
+            .detail()
+            .starts_with("A página 99 não existe")
+    );
 }
 
 // ---- Histórico -------------------------------------------------------------------------------

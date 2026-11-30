@@ -540,9 +540,9 @@ describe("Resolver", () => {
     await user.keyboard("{Enter}");
     expect(answers()).toHaveLength(0);
     expect(option("C")).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Eliminar alternativa D" }));
+    await user.click(screen.getByRole("button", { name: "Descartar alternativa D" }));
     await user.keyboard("{Enter}");
-    await screen.findByRole("button", { name: "Eliminar alternativa D" });
+    await screen.findByRole("button", { name: "Descartar alternativa D" });
     expect(answers()).toHaveLength(0);
     // Enter on the Finalizar button opens its dialog instead of answering.
     await user.click(option("C"));
@@ -583,6 +583,43 @@ describe("Resolver", () => {
     await user.keyboard("{Enter}");
     expect(calls.filter((c) => c.command === "answer")).toHaveLength(1);
     expect(option("B")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("locks the scissors once an Estudo answer is confirmed", async () => {
+    const { user } = await open("study");
+    const options = () => card().querySelector(".options")!;
+    expect(options()).not.toHaveClass("is-answered");
+    expect(screen.getByRole("button", { name: "Descartar alternativa A" })).toBeEnabled();
+
+    await user.click(option("A"));
+    await user.click(screen.getByRole("button", { name: /Confirmar resposta/ }));
+    await screen.findByRole("region", { name: "Gabarito e explicação" });
+
+    expect(options()).toHaveClass("is-answered");
+    expect(screen.getByRole("button", { name: "Descartar alternativa A" })).toBeDisabled();
+  });
+
+  it("locks the scissors on a finished Simulado", async () => {
+    const { user } = await open("exam");
+    expect(card().querySelector(".options")).not.toHaveClass("is-answered");
+
+    await user.click(screen.getByRole("button", { name: "Finalizar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Finalizar tentativa?" });
+    await user.click(within(dialog).getByRole("button", { name: "Finalizar" }));
+    await screen.findByRole("region", { name: "Resultado" });
+
+    expect(card().querySelector(".options")).toHaveClass("is-answered");
+    expect(screen.getByRole("button", { name: "Descartar alternativa A" })).toBeDisabled();
+  });
+
+  it("switches the scissors label between Descartar and Restaurar", async () => {
+    const { user } = await open("exam");
+
+    await user.click(screen.getByRole("button", { name: "Descartar alternativa C" }));
+
+    const restore = await screen.findByRole("button", { name: "Restaurar alternativa C" });
+    expect(restore).toHaveAttribute("title", "Restaurar alternativa C");
+    expect(restore).toHaveAttribute("aria-pressed", "true");
   });
 
   it("eliminates an option with X and its letter", async () => {

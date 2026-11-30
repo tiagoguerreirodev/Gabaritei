@@ -1,4 +1,4 @@
-import { render, screen, within } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -124,6 +124,10 @@ describe("App shell", () => {
     render(() => <App />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Banco" })).toBeVisible();
-    expect(window.location.hash).toBe("#/banco?status=due,wrong&ordem=dueFirst");
+    await waitFor(() =>
+      expect(window.location.hash).toMatch(
+        /^#\/banco\?status=due(,|%2C)wrong&ordem=dueFirst&semente=\d+$/,
+      ),
+    );
   });
 });

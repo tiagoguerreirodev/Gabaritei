@@ -82,19 +82,11 @@ export default function ReviewActions(props: { summary: DraftSummary; onChanged:
       <div class="review-actions">
         <button
           type="button"
-          class="btn btn-primary"
-          disabled={busy() || checking() || s().problems.length > 0}
-          onClick={() => void importAll()}
-        >
-          {s().needsCheck ? "Conferir e importar tudo" : "Importar tudo"}
-        </button>
-        <button
-          type="button"
           class="btn"
-          disabled={busy() || checking() || confirmed() === 0}
-          onClick={() => void importConfirmed()}
+          disabled={busy() || checking()}
+          onClick={() => setConfirmingDiscard(true)}
         >
-          Importar só as confirmadas
+          Descartar
         </button>
         <Show when={!checking() && s().needsCheck}>
           <button type="button" class="btn" disabled={busy()} onClick={() => void rerunCheck()}>
@@ -104,10 +96,18 @@ export default function ReviewActions(props: { summary: DraftSummary; onChanged:
         <button
           type="button"
           class="btn"
-          disabled={busy() || checking()}
-          onClick={() => setConfirmingDiscard(true)}
+          disabled={busy() || checking() || confirmed() === 0}
+          onClick={() => void importConfirmed()}
         >
-          Descartar
+          Importar só as confirmadas
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          disabled={busy() || checking() || s().problems.length > 0}
+          onClick={() => void importAll()}
+        >
+          {s().needsCheck ? "Conferir e importar tudo" : "Importar tudo"}
         </button>
       </div>
       <Show when={confirmingDiscard()}>

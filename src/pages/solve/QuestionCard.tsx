@@ -163,7 +163,6 @@ export default function QuestionCard(props: {
                   title={`${eliminated() ? "Restaurar" : "Descartar"} alternativa ${letter()}`}
                   aria-pressed={eliminated()}
                   disabled={locked()}
-                  tabIndex={locked() ? -1 : undefined}
                   onClick={() => props.onEliminate(option.id)}
                 >
                   <ScissorsIcon />

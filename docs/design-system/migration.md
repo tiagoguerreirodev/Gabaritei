@@ -83,8 +83,8 @@ How the current stylesheets (`src/styles/*.css`, about 2,240 lines) map onto thi
 | `.question-lines` chips, `.line-disputed`, `.line-unchecked` | `.review-list` > `details.review-row` with verdict badges |
 | `.verdict-counts` | `.card.card-compact.stat` tiles |
 | `.curate-toolbar` | `.filters` > `.filter[aria-pressed]` |
-| `.tabs` on Banco (*Assuntos* / *Cadernos*), `.tree*`, `.tree-leaf .primary`, `.tree-stats`, `.mastery.compact` | Banco FilterPanel: `.filter-panel`, `.filter-group`, `.check-tree`, `.check-item`, `.check-count` |
-| `.filters` (Cadernos list search, contest and board) | the caderno picker inside a Modal, opened from the FilterPanel; the chosen caderno shows as a `.filter-chip` |
+| `.tabs` on Banco (*Assuntos* / *Cadernos*), `.tree*`, `.tree-leaf .primary`, `.tree-stats`, `.mastery.compact` | Banco FilterPanel (v3.1 top bar): `.filter-panel`, `.filter-status`, `.filter-selects` > `.filter-select`, `.filter-menu`, `.filter-active` |
+| `.filters` (Cadernos list search, contest and board) | the *Caderno* drop-down (`.filter-select`) in the FilterPanel; the chosen caderno shows as a `.filter-chip` under *Filtrando por:* |
 | `.chip` (uppercase caderno meta) | `.badge` |
 | `.score-chip[data-band]` | the printed percentage in `.history-score` (no colour band) |
 | `.collection-card*`, `.facts` (collection detail) | caderno picker rows; a caderno's attempts move to Histórico `.history-row` |

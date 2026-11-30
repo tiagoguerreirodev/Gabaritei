@@ -1,68 +1,125 @@
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { describe, expect, it, vi } from "vitest";
-import SourceFilter from "./SourceFilter";
+import ActiveFilters from "./ActiveFilters";
+import CollectionMenu from "./CollectionMenu";
 import StatusFilter from "./StatusFilter";
-import TopicFilter from "./TopicFilter";
+import TopicMenus from "./TopicMenus";
 import { summary, tree } from "./bankFixtures";
+import type { TopicScope } from "./topicScope";
 
-describe("TopicFilter", () => {
-  const renderTree = (selected: number[]) => {
+describe("TopicMenus", () => {
+  const renderMenus = (scope: TopicScope) => {
     const onChange = vi.fn();
-    render(() => (
-      <TopicFilter tree={tree} counts={summary.byTopic} selected={selected} onChange={onChange} />
-    ));
+    render(() => <TopicMenus tree={tree} counts={summary} scope={scope} onChange={onChange} />);
     return onChange;
   };
+  const none: TopicScope = { areas: [], matters: [], topicIds: [] };
 
-  it("checking_an_area_selects_all_its_topics", async () => {
-    const onChange = renderTree([]);
-    await userEvent.click(screen.getByRole("checkbox", { name: /^Direito\s*140$/ }));
-    expect(onChange).toHaveBeenCalledWith([1, 2]);
+  it("disables_matter_and_topic_until_their_parent_has_a_choice", () => {
+    renderMenus(none);
+    expect(screen.getByRole("button", { name: "Matéria" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Matéria" })).toHaveAttribute(
+      "title",
+      "Escolha uma área primeiro",
+    );
+    expect(screen.getByRole("button", { name: "Tópico" })).toHaveAttribute(
+      "title",
+      "Escolha uma matéria primeiro",
+    );
   });
 
-  it("a_partly_checked_matter_is_indeterminate", () => {
-    renderTree([1]);
-    const matter = screen.getByRole<HTMLInputElement>("checkbox", { name: /Constitucional/ });
-    expect(matter.indeterminate).toBe(true);
-    expect(matter.checked).toBe(false);
+  it("opening_the_area_menu_lists_areas_with_counts", async () => {
+    renderMenus(none);
+    const trigger = screen.getByRole("button", { name: "Área" });
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: /^Direito\s*140$/ })).toBeInTheDocument();
   });
 
-  it("unchecking_a_matter_clears_its_topics", async () => {
-    const onChange = renderTree([1, 2]);
-    await userEvent.click(screen.getByRole("checkbox", { name: /Constitucional/ }));
-    expect(onChange).toHaveBeenCalledWith([]);
+  it("lists_only_the_matters_of_the_chosen_areas", async () => {
+    renderMenus({ ...none, areas: ["Direito"] });
+    await userEvent.click(screen.getByRole("button", { name: "Matéria" }));
+    expect(screen.getByRole("checkbox", { name: /^Constitucional\s*140$/ })).toBeInTheDocument();
   });
 
-  it("shows_the_count_of_each_topic", () => {
-    renderTree([]);
+  it("lists_only_the_topics_of_the_chosen_matters", async () => {
+    renderMenus({ areas: ["Direito"], matters: ["Direito › Constitucional"], topicIds: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Tópico" }));
     expect(screen.getByRole("checkbox", { name: /^Controle\s*100$/ })).toBeInTheDocument();
+  });
+
+  it("unchecking_an_area_drops_its_matters_and_topics", async () => {
+    const onChange = renderMenus({
+      areas: ["Direito"],
+      matters: ["Direito › Constitucional"],
+      topicIds: [1],
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^Área/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /^Direito/ }));
+    expect(onChange).toHaveBeenCalledWith({ areas: [], matters: [], topicIds: [] });
+  });
+
+  it("the_search_box_narrows_the_list_ignoring_accents", async () => {
+    renderMenus({ areas: ["Direito"], matters: ["Direito › Constitucional"], topicIds: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Tópico" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Buscar tópico" }), "FUNDAMENTAIS");
+    expect(screen.queryByRole("checkbox", { name: /Controle/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Direitos fundamentais/ })).toBeInTheDocument();
+  });
+
+  it("escape_closes_the_menu_and_returns_focus_to_the_trigger", async () => {
+    renderMenus(none);
+    const trigger = screen.getByRole("button", { name: "Área" });
+    await userEvent.click(trigger);
+    await userEvent.keyboard("{Escape}");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+  });
+
+  it("clicking_outside_closes_the_menu", async () => {
+    renderMenus(none);
+    await userEvent.click(screen.getByRole("button", { name: "Área" }));
+    await userEvent.click(document.body);
+    expect(screen.getByRole("button", { name: "Área" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("the_trigger_counts_the_chosen_values", () => {
+    renderMenus({ ...none, areas: ["Direito"] });
+    expect(screen.getByRole("button", { name: /^Área\s*1$/ })).toBeInTheDocument();
   });
 });
 
 describe("StatusFilter", () => {
-  it("shows_each_status_with_its_count", () => {
+  it("offers_three_toggles_with_counts_in_order", () => {
     render(() => (
       <StatusFilter counts={summary.byStatus} selected={["wrong"]} onChange={vi.fn()} />
     ));
-    expect(screen.getByRole("checkbox", { name: /^Nunca resolvidas\s*61$/ })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /^Erradas\s*22$/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /^Sinalizadas\s*3$/ })).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Nunca resolvidas 61",
+      "Erradas 22",
+      "Sinalizadas 3",
+    ]);
+    expect(buttons[1]).toHaveAttribute("aria-pressed", "true");
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("reports_the_statuses_in_enum_order", async () => {
+  it("toggling_keeps_the_hidden_statuses_in_enum_order", async () => {
     const onChange = vi.fn();
-    render(() => <StatusFilter counts={summary.byStatus} selected={["due"]} onChange={onChange} />);
-    await userEvent.click(screen.getByRole("checkbox", { name: /^Erradas/ }));
-    expect(onChange).toHaveBeenCalledWith(["wrong", "due"]);
+    render(() => (
+      <StatusFilter counts={summary.byStatus} selected={["due", "blank"]} onChange={onChange} />
+    ));
+    await userEvent.click(screen.getByRole("button", { name: /^Erradas/ }));
+    expect(onChange).toHaveBeenCalledWith(["wrong", "blank", "due"]);
   });
 });
 
-describe("SourceFilter", () => {
-  const collection = (id: string) => ({
+describe("CollectionMenu", () => {
+  const collection = (id: string, title: string) => ({
     id,
-    title: id === "c-1" ? "TRF5 2024" : "Outro",
+    title,
     kind: "imported",
     contest: null,
     board: null,
@@ -73,67 +130,88 @@ describe("SourceFilter", () => {
     activeAttemptId: null,
   });
   const backend = () =>
-    mockIPC((command, args) => {
+    mockIPC((command) => {
       if (command === "collections")
         return {
-          items: [collection("c-1"), collection("c-2")],
+          items: [collection("c-1", "TRF5 2024"), collection("c-2", "Outro")],
           total: 2,
           page: 0,
-          pageSize: 20,
+          pageSize: 100,
           contests: [],
           boards: [],
         };
-      if (command === "collection") return { ...collection("c-1"), attempts: [] };
-      if (command === "attempt")
-        return { id: (args as { id: string }).id, title: "Revisões de hoje" };
     });
 
   it("picking_a_caderno_reports_its_id", async () => {
     backend();
-    const onCollection = vi.fn();
-    render(() => (
-      <SourceFilter
-        collectionId={null}
-        attemptId={null}
-        onCollection={onCollection}
-        onClearAttempt={vi.fn()}
-      />
-    ));
-    await userEvent.click(screen.getByRole("button", { name: "Escolher caderno" }));
-    await userEvent.click(await screen.findByRole("button", { name: /TRF5 2024/ }));
-    expect(onCollection).toHaveBeenCalledWith("c-1");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const onChange = vi.fn();
+    render(() => <CollectionMenu collectionId={null} onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: "Caderno" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^TRF5 2024\s*30$/ }));
+    expect(onChange).toHaveBeenCalledWith("c-1");
   });
 
-  it("shows_the_chosen_caderno_as_a_chip_that_can_be_removed", async () => {
+  it("unchecking_the_chosen_caderno_clears_it", async () => {
     backend();
-    const onCollection = vi.fn();
+    const onChange = vi.fn();
+    render(() => <CollectionMenu collectionId="c-1" onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Caderno/ }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^TRF5 2024/ }));
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("ActiveFilters", () => {
+  const renderChips = (props: {
+    statuses?: ("blank" | "due" | "wrong")[];
+    attemptId?: string | null;
+  }) => {
+    const handlers = {
+      onScope: vi.fn(),
+      onStatuses: vi.fn(),
+      onCollection: vi.fn(),
+      onClearAttempt: vi.fn(),
+      onClear: vi.fn(),
+    };
+    mockIPC((command, args) => {
+      if (command === "attempt")
+        return { id: (args as { id: string }).id, title: "Revisões de hoje" };
+    });
     render(() => (
-      <SourceFilter
-        collectionId="c-1"
-        attemptId={null}
-        onCollection={onCollection}
-        onClearAttempt={vi.fn()}
+      <ActiveFilters
+        tree={tree}
+        scope={{ areas: ["Direito"], matters: [], topicIds: [] }}
+        statuses={props.statuses ?? []}
+        collectionId={null}
+        attemptId={props.attemptId ?? null}
+        {...handlers}
       />
     ));
-    expect(await screen.findByText("TRF5 2024")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remover caderno" }));
-    expect(onCollection).toHaveBeenCalledWith(null);
+    return handlers;
+  };
+
+  it("shows_hidden_statuses_as_chips_that_remove_only_themselves", async () => {
+    const { onStatuses } = renderChips({ statuses: ["blank", "due"] });
+    await userEvent.click(screen.getByRole("button", { name: "Remover Em branco" }));
+    expect(onStatuses).toHaveBeenCalledWith(["due"]);
   });
 
-  it("removing_the_attempt_chip_clears_it", async () => {
-    backend();
-    const onClearAttempt = vi.fn();
-    render(() => (
-      <SourceFilter
-        collectionId={null}
-        attemptId="a-1"
-        onCollection={vi.fn()}
-        onClearAttempt={onClearAttempt}
-      />
-    ));
+  it("removing_an_area_chip_reports_the_scope_without_it", async () => {
+    const { onScope } = renderChips({});
+    await userEvent.click(screen.getByRole("button", { name: "Remover Direito" }));
+    expect(onScope).toHaveBeenCalledWith({ areas: [], matters: [], topicIds: [] });
+  });
+
+  it("shows_the_attempt_filter_only_as_a_chip", async () => {
+    const { onClearAttempt } = renderChips({ attemptId: "a-1" });
     expect(await screen.findByText("Questões de: Revisões de hoje")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remover tentativa" }));
     expect(onClearAttempt).toHaveBeenCalled();
+  });
+
+  it("clear_filters_is_the_last_control", async () => {
+    const { onClear } = renderChips({});
+    await userEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(onClear).toHaveBeenCalled();
   });
 });

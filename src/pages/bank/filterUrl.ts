@@ -7,6 +7,9 @@ import type { StudyStatus } from "../../bindings/StudyStatus";
 /** Everything Banco keeps in the URL. */
 export interface BancoState {
   filter: QuestionFilter;
+  /** Areas and matters chosen in the menus; they narrow the lists below them and the topics. */
+  areas: string[];
+  matters: string[];
   /** `null` means the backend's default: the first allowed order. */
   order: SessionOrder | null;
   mode: FeedbackMode;
@@ -31,6 +34,8 @@ export const defaultPageSize: PageSize = 20;
 
 export const emptyBancoState: BancoState = {
   filter: emptyFilter,
+  areas: [],
+  matters: [],
   order: null,
   mode: "study",
   page: 1,
@@ -45,6 +50,8 @@ export const sessionOrders: SessionOrder[] = [
   "dueFirst",
   "recentErrorsFirst",
 ];
+/** Area and matter names may hold commas, so their lists use a character names never hold. */
+const NAME_SEPARATOR = "|";
 const feedbackModes: FeedbackMode[] = ["study", "exam"];
 
 /** Reads Banco's state from the URL query. Unknown or stale values are dropped. */
@@ -56,6 +63,8 @@ export function parseBanco(params: BancoParams): BancoState {
       collectionId: params.caderno || null,
       attemptId: params.tentativa || null,
     },
+    areas: splitList(params.areas, NAME_SEPARATOR),
+    matters: splitList(params.materias, NAME_SEPARATOR),
     order: params.ordem && isOneOf(sessionOrders, params.ordem) ? params.ordem : null,
     mode: params.modo && isOneOf(feedbackModes, params.modo) ? params.modo : "study",
     page: positiveInteger(params.pagina) ?? 1,
@@ -78,6 +87,8 @@ export function bancoSearch(state: BancoState): BancoParams {
   return {
     assuntos: joinList(filter.topicIds),
     status: joinList(filter.statuses),
+    areas: joinList(state.areas, NAME_SEPARATOR),
+    materias: joinList(state.matters, NAME_SEPARATOR),
     caderno: filter.collectionId ?? undefined,
     tentativa: filter.attemptId ?? undefined,
     ordem: state.order ?? undefined,
@@ -98,17 +109,20 @@ export function bancoPath(state: Partial<BancoState>): string {
   const params = bancoSearch({ ...emptyBancoState, ...state });
   const query = Object.entries(params)
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
-    .map(([key, value]) => `${key}=${encodeURIComponent(value).replace(/%2C/g, ",")}`)
+    .map(
+      ([key, value]) =>
+        `${key}=${encodeURIComponent(value).replace(/%2C/g, ",").replace(/%7C/g, "|")}`,
+    )
     .join("&");
   return query ? `/banco?${query}` : "/banco";
 }
 
-function splitList(value: string | undefined): string[] {
-  return value ? value.split(",").filter((part) => part !== "") : [];
+function splitList(value: string | undefined, separator = ","): string[] {
+  return value ? value.split(separator).filter((part) => part !== "") : [];
 }
 
-function joinList(values: (string | number)[]): string | undefined {
-  return values.length > 0 ? values.join(",") : undefined;
+function joinList(values: (string | number)[], separator = ","): string | undefined {
+  return values.length > 0 ? values.join(separator) : undefined;
 }
 
 function positiveInteger(text: string | undefined, max = Number.MAX_SAFE_INTEGER) {

@@ -54,7 +54,38 @@ export default function History() {
 
   return (
     <section class="page">
-      <h1>Histórico</h1>
+      <div class="history-head">
+        <h1>Histórico</h1>
+        <Show when={!nothingAtAll()}>
+          <div class="form-row">
+            <label class="field">
+              <span class="field-label">Origem</span>
+              <select
+                class="input"
+                value={source()}
+                onChange={(event) => chooseSource(event.currentTarget.value)}
+              >
+                <For each={sourceOptions}>
+                  {(option) => <option value={option.value}>{option.label}</option>}
+                </For>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Modo</span>
+              <select
+                class="input"
+                value={mode()}
+                onChange={(event) => chooseMode(event.currentTarget.value)}
+              >
+                <option value="">Estudo e Simulado</option>
+                <For each={feedbackModes}>
+                  {(candidate) => <option value={candidate}>{modeLabel[candidate]}</option>}
+                </For>
+              </select>
+            </label>
+          </div>
+        </Show>
+      </div>
       <Show
         when={!nothingAtAll()}
         fallback={
@@ -70,33 +101,6 @@ export default function History() {
           </EmptyState>
         }
       >
-        <div class="form-row">
-          <label class="field">
-            <span class="field-label">Origem</span>
-            <select
-              class="input"
-              value={source()}
-              onChange={(event) => chooseSource(event.currentTarget.value)}
-            >
-              <For each={sourceOptions}>
-                {(option) => <option value={option.value}>{option.label}</option>}
-              </For>
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">Modo</span>
-            <select
-              class="input"
-              value={mode()}
-              onChange={(event) => chooseMode(event.currentTarget.value)}
-            >
-              <option value="">Estudo e Simulado</option>
-              <For each={feedbackModes}>
-                {(candidate) => <option value={candidate}>{modeLabel[candidate]}</option>}
-              </For>
-            </select>
-          </label>
-        </div>
         <div class="history-sections">
           <OpenSection
             attempts={open.state === "ready" ? open() : undefined}

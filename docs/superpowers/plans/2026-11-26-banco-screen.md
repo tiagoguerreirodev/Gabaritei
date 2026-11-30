@@ -1,5 +1,9 @@
 # Banco screen Implementation Plan
 
+> **Superseded in part:** the filter column described below (`TopicFilter`, `SourceFilter`,
+> `CollectionPicker`) was replaced by the v3.1 top bar: `StatusFilter`, `TopicMenus`,
+> `CollectionMenu` and `ActiveFilters`. See `src/pages/bank/`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
 > (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.

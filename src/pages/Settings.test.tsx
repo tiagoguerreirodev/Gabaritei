@@ -147,7 +147,7 @@ describe("Configurações", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Falhou ao consultar o banco antigo.",
     );
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
     expect(await screen.findByRole("heading", { name: "Banco do Caderno Local" })).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

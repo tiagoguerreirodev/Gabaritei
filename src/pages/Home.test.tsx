@@ -96,7 +96,7 @@ describe("Início", () => {
     const names = areas.getAllByRole("listitem").map((li) => li.textContent);
     expect(names).toEqual(["Português20%", "Direito70%"]);
 
-    const waiting = screen.getByRole("heading", { name: "Aguardando revisão" }).parentElement!;
+    const waiting = screen.getByRole("heading", { name: "Aguardando você" }).parentElement!;
     expect(within(waiting).getByRole("link", { name: "Revisões pendentes" })).toHaveAttribute(
       "href",
       "#/banco?status=due,wrong&ordem=dueFirst",
@@ -119,11 +119,11 @@ describe("Início", () => {
     expect(today.getByText("Continue de onde parou")).toBeVisible();
     expect(today.getByText(/Simulado · 4 de 10 respondidas/)).toBeVisible();
     const others = within(screen.getByRole("region", { name: "Outras tentativas em andamento" }));
-    expect(others.getByRole("button", { name: "Retomar Caderno antigo" })).toBeVisible();
+    expect(others.getByRole("button", { name: "Continuar Caderno antigo" })).toBeVisible();
     expect(others.queryByText(openAttempt.title)).toBeNull();
 
     await user.click(
-      today.getByRole("button", { name: "Retomar Direito › Constitucional › Controle" }),
+      today.getByRole("button", { name: "Continuar Direito › Constitucional › Controle" }),
     );
     expect(window.location.hash).toBe("#/resolver?tentativa=att-7");
   });
@@ -134,7 +134,7 @@ describe("Início", () => {
 
     const today = within(await screen.findByRole("region", { name: "3 revisões pendentes" }));
     expect(screen.queryByRole("region", { name: "Outras tentativas em andamento" })).toBeNull();
-    expect(today.getByRole("link", { name: "Fazer revisões" })).toHaveAttribute(
+    expect(today.getByRole("link", { name: "Revisar agora" })).toHaveAttribute(
       "href",
       "#/banco?status=due,wrong&ordem=dueFirst",
     );
@@ -146,7 +146,7 @@ describe("Início", () => {
 
     const today = within(await screen.findByRole("region", { name: "Crase" }));
     expect(today.getByText("Português › Gramática · aproveitamento de 20%")).toBeVisible();
-    expect(today.getByRole("link", { name: "Treinar assunto" })).toHaveAttribute(
+    expect(today.getByRole("link", { name: "Treinar" })).toHaveAttribute(
       "href",
       "#/banco?assuntos=3",
     );
@@ -196,7 +196,7 @@ describe("Início", () => {
     renderHome();
 
     await screen.findByRole("list", { name: "Resumo" });
-    expect(screen.queryByRole("heading", { name: "Aguardando revisão" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Aguardando você" })).toBeNull();
   });
 
   it("shows only the waiting items with a count", async () => {
@@ -204,7 +204,7 @@ describe("Início", () => {
     renderHome();
 
     const waiting = within(
-      (await screen.findByRole("heading", { name: "Aguardando revisão" })).parentElement!,
+      (await screen.findByRole("heading", { name: "Aguardando você" })).parentElement!,
     );
     expect(waiting.getByRole("link", { name: "Revisões pendentes" })).toBeVisible();
     expect(waiting.queryByRole("link", { name: "Pacotes para revisar" })).toBeNull();
@@ -257,9 +257,12 @@ describe("Início", () => {
     const today = within(
       await screen.findByRole("region", { name: "Nenhuma tentativa finalizada ainda." }),
     );
-    expect(today.getByRole("link", { name: "Ir para o Banco" })).toHaveAttribute("href", "#/banco");
+    expect(today.getByRole("link", { name: "Começar no Banco" })).toHaveAttribute(
+      "href",
+      "#/banco",
+    );
     expect(screen.queryByRole("list", { name: "Resumo" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Aguardando revisão" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Aguardando você" })).toBeNull();
   });
 
   it("shows the backend's message when loading fails", async () => {
@@ -297,7 +300,7 @@ describe("Início", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Falhou.");
     fail = false;
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("button", { name: "Tentando…" })).toBeDisabled();
     await waitFor(() => expect(release).toBeDefined());
     release?.();

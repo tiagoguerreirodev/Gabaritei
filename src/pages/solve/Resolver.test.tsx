@@ -1070,7 +1070,7 @@ it("retries an attempt load and resumes at the first unanswered question", async
   const user = userEvent.setup();
   render(() => <Resolver attemptId="att" onLeave={() => {}} />);
 
-  await user.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+  await user.click(await screen.findByRole("button", { name: "Tentar de novo" }));
 
   expect(await screen.findByRole("article", { name: "Questão 2 de 3" })).toBeVisible();
   expect(loads).toBe(2);
@@ -1112,7 +1112,7 @@ it("retries the attempt after a load failure with unrevealed questions still hid
 
   try {
     expect(await screen.findByRole("alert")).toHaveTextContent("Falhou.");
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await screen.findByRole("article", { name: "Questão 1 de 3" });
     expect(fetchAttempt).toHaveBeenCalledTimes(2);
     expectNoKey();

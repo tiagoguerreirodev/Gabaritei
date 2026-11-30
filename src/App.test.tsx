@@ -88,7 +88,7 @@ describe("App shell", () => {
     render(() => <App />);
 
     await user.tab();
-    const skip = screen.getByRole("button", { name: "Pular para o conteúdo" });
+    const skip = screen.getByRole("button", { name: "Ir para o conteúdo" });
     expect(skip).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("main")).toHaveFocus();
@@ -107,7 +107,7 @@ describe("App shell", () => {
   it("shows the name and version reported by the backend", async () => {
     render(() => <App />);
 
-    expect(await screen.findByTestId("app-version")).toHaveTextContent("Gabaritei 9.9.9");
+    expect(await screen.findByTestId("app-version")).toHaveTextContent("Versão 9.9.9");
   });
 
   it("shows a not-found page for unknown addresses", async () => {

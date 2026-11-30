@@ -52,39 +52,9 @@ export default function Home() {
                 <SummaryStrip stats={summary().overall} />
               </Show>
 
-              <Show when={otherAttempts().length > 0}>
-                <section class="card card-wide" aria-labelledby="active-title">
-                  <h2 id="active-title">Outras tentativas em andamento</h2>
-                  <ul class="item-list is-ruled">
-                    <For each={otherAttempts()}>
-                      {(attempt) => (
-                        <li>
-                          <div>
-                            <span class="item-title">{attempt.title}</span>
-                            <span class="muted">
-                              {modeLabel[attempt.feedbackMode]} · {formatNumber(attempt.answered)}{" "}
-                              de {formatNumber(attempt.total)} respondidas · iniciada em{" "}
-                              {formatDate(attempt.startedAt)}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            class="btn"
-                            aria-label={`Retomar ${attempt.title}`}
-                            onClick={() => openAttempt(attempt.id)}
-                          >
-                            Retomar
-                          </button>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </section>
-              </Show>
-
               <Show when={summary().dueReviews > 0 || summary().draftsWaiting > 0}>
                 <section class="card card-wide" aria-labelledby="waiting-title">
-                  <h2 id="waiting-title">Aguardando revisão</h2>
+                  <h2 id="waiting-title">Aguardando você</h2>
                   <ul class="item-list">
                     <Show when={summary().dueReviews > 0}>
                       <li>
@@ -121,6 +91,35 @@ export default function Home() {
                     </For>
                   </ul>
                   <A href="/desempenho">Ver desempenho completo</A>
+                </section>
+              </Show>
+              <Show when={otherAttempts().length > 0}>
+                <section class="card card-wide" aria-labelledby="active-title">
+                  <h2 id="active-title">Outras tentativas em andamento</h2>
+                  <ul class="item-list is-ruled">
+                    <For each={otherAttempts()}>
+                      {(attempt) => (
+                        <li>
+                          <div>
+                            <span class="item-title">{attempt.title}</span>
+                            <span class="muted">
+                              {modeLabel[attempt.feedbackMode]} · {formatNumber(attempt.answered)}{" "}
+                              de {formatNumber(attempt.total)} respondidas · iniciada em{" "}
+                              {formatDate(attempt.startedAt)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            class="btn"
+                            aria-label={`Continuar ${attempt.title}`}
+                            onClick={() => openAttempt(attempt.id)}
+                          >
+                            Continuar
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
                 </section>
               </Show>
             </>

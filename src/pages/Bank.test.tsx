@@ -103,7 +103,7 @@ describe("Banco", () => {
     backend({ failSummary: true });
     renderBank();
     expect(await screen.findByText("Falhou ao contar.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   it("offers_to_clear_filters_when_nothing_matches", async () => {

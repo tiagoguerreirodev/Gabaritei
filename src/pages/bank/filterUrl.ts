@@ -1,5 +1,6 @@
 import type { FeedbackMode } from "../../bindings/FeedbackMode";
 import type { QuestionFilter } from "../../bindings/QuestionFilter";
+import type { PageSize } from "../../bindings/PageSize";
 import type { SessionOrder } from "../../bindings/SessionOrder";
 import type { StudyStatus } from "../../bindings/StudyStatus";
 
@@ -9,6 +10,11 @@ export interface BancoState {
   /** `null` means the backend's default: the first allowed order. */
   order: SessionOrder | null;
   mode: FeedbackMode;
+  /** Starts at 1. */
+  page: number;
+  perPage: PageSize;
+  /** Fixes the random choices of the order so pages don't overlap; `null` until a page is chosen. */
+  seed: number | null;
 }
 
 export type BancoParams = Record<string, string | undefined>;
@@ -20,7 +26,17 @@ export const emptyFilter: QuestionFilter = {
   attemptId: null,
 };
 
-export const emptyBancoState: BancoState = { filter: emptyFilter, order: null, mode: "study" };
+export const pageSizes: PageSize[] = [5, 10, 20];
+export const defaultPageSize: PageSize = 20;
+
+export const emptyBancoState: BancoState = {
+  filter: emptyFilter,
+  order: null,
+  mode: "study",
+  page: 1,
+  perPage: defaultPageSize,
+  seed: null,
+};
 
 export const studyStatuses: StudyStatus[] = ["unseen", "wrong", "blank", "due", "flagged"];
 export const sessionOrders: SessionOrder[] = [
@@ -42,7 +58,18 @@ export function parseBanco(params: BancoParams): BancoState {
     },
     order: params.ordem && isOneOf(sessionOrders, params.ordem) ? params.ordem : null,
     mode: params.modo && isOneOf(feedbackModes, params.modo) ? params.modo : "study",
+    page: positiveInteger(params.pagina) ?? 1,
+    perPage: pageSizes.find((size) => String(size) === params.porpagina) ?? defaultPageSize,
+    seed: positiveInteger(params.semente, MAX_SEED) ?? null,
   };
+}
+
+/** The backend's seed is a `u32`. */
+const MAX_SEED = 2 ** 32 - 1;
+
+/** A new seed for the order of Aleatória, kept in the URL so every page uses the same one. */
+export function newSeed(): number {
+  return 1 + Math.floor(Math.random() * MAX_SEED);
 }
 
 /** The URL query for a state; empty parts are `undefined` so the router leaves them out. */
@@ -55,6 +82,9 @@ export function bancoSearch(state: BancoState): BancoParams {
     tentativa: filter.attemptId ?? undefined,
     ordem: state.order ?? undefined,
     modo: state.mode === "study" ? undefined : state.mode,
+    pagina: state.page === 1 ? undefined : String(state.page),
+    porpagina: state.perPage === defaultPageSize ? undefined : String(state.perPage),
+    semente: state.seed === null ? undefined : String(state.seed),
   };
 }
 
@@ -79,6 +109,11 @@ function splitList(value: string | undefined): string[] {
 
 function joinList(values: (string | number)[]): string | undefined {
   return values.length > 0 ? values.join(",") : undefined;
+}
+
+function positiveInteger(text: string | undefined, max = Number.MAX_SAFE_INTEGER) {
+  const value = Number(text);
+  return text && Number.isSafeInteger(value) && value > 0 && value <= max ? value : undefined;
 }
 
 function parseTopicId(text: string): number[] {

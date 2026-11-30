@@ -154,6 +154,16 @@ describe("Configurações", () => {
     expect(loadLegacyStatus).toHaveBeenCalledTimes(2);
   });
 
+  it("makes every section card wide", async () => {
+    backend();
+    const { container } = render(() => <Settings />);
+    await screen.findByRole("table");
+
+    const cards = [...container.querySelectorAll("section.card")];
+    expect(cards.length).toBeGreaterThanOrEqual(7);
+    expect(cards.filter((card) => !card.classList.contains("card-wide"))).toEqual([]);
+  });
+
   it("shows the four roles with the defaults", async () => {
     backend();
     render(() => <Settings />);

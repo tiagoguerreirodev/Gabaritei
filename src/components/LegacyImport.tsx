@@ -56,7 +56,7 @@ export default function LegacyImport(props: {
   };
 
   return (
-    <section class="card" aria-labelledby="legacy-import-title">
+    <section class="card card-wide" aria-labelledby="legacy-import-title">
       <h2 id="legacy-import-title">Banco do Caderno Local</h2>
       <Switch>
         <Match when={report()}>

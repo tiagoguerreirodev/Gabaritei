@@ -31,7 +31,14 @@ export default function StatCards(props: { stats: GroupStats; label: string }) {
       <li class="card card-compact stat stat-card-main">
         <span class="stat-name">Aproveitamento</span>
         <strong class="stat-value">{formatPercent(achievement())}</strong>
-        <span class="meter-track" aria-hidden="true">
+        <span
+          class="meter-track"
+          role="meter"
+          aria-label="Aproveitamento"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={Math.round((achievement() ?? 0) * 100)}
+        >
           <span
             class="meter-fill"
             style={{ width: `${Math.round((achievement() ?? 0) * 100)}%` }}

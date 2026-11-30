@@ -4,8 +4,8 @@ use crate::bank::question::tests::multiple;
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
 use StudyStatus::{Blank, Due, Flagged, Unseen, Wrong};
-use rand::SeedableRng;
 use rusqlite::params;
+use std::collections::HashSet;
 
 const NOW: &str = "2026-11-10T10:00:00.000Z";
 const TOMORROW: &str = "2026-11-11T10:00:00.000Z";
@@ -181,15 +181,25 @@ impl World {
         self.summary(filter).matching
     }
 
-    fn pick(
+    /// The first page of twenty, seed 1.
+    fn pick(&self, filter: &QuestionFilter, order: SessionOrder) -> AppResult<Vec<QuestionId>> {
+        self.pick_page(filter, order, 1, PageSize::Twenty, 1)
+    }
+
+    fn pick_page(
         &self,
         filter: &QuestionFilter,
-        count: u32,
         order: SessionOrder,
+        page: u32,
+        per_page: PageSize,
+        seed: u32,
     ) -> AppResult<Vec<QuestionId>> {
-        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
-        self.db
-            .with(|c| pick(c, filter, count, order, NOW, &mut rng))
+        let request = PageRequest {
+            page,
+            per_page,
+            seed,
+        };
+        self.db.with(|c| pick(c, filter, order, request, NOW))
     }
 
     fn ids(&self, locals: &[&str]) -> Vec<QuestionId> {
@@ -435,7 +445,7 @@ fn unseen_first_puts_never_answered_first() {
     world.attempt("a2", T3, true, &[("recent", "right", false)]);
 
     let picked = world
-        .pick(&QuestionFilter::default(), 3, SessionOrder::UnseenFirst)
+        .pick(&QuestionFilter::default(), SessionOrder::UnseenFirst)
         .unwrap();
 
     assert_eq!(picked, world.ids(&["never", "old", "recent"]));
@@ -445,7 +455,7 @@ fn unseen_first_puts_never_answered_first() {
 fn due_first_needs_the_due_status() {
     let world = simple(&["q1"]);
 
-    let refused = world.pick(&statuses(&[Wrong]), 5, SessionOrder::DueFirst);
+    let refused = world.pick(&statuses(&[Wrong]), SessionOrder::DueFirst);
 
     assert_eq!(
         refused.unwrap_err().detail(),
@@ -457,7 +467,7 @@ fn due_first_needs_the_due_status() {
 fn recent_errors_first_needs_an_error_status() {
     let world = simple(&["q1"]);
 
-    let refused = world.pick(&statuses(&[Due]), 5, SessionOrder::RecentErrorsFirst);
+    let refused = world.pick(&statuses(&[Due]), SessionOrder::RecentErrorsFirst);
 
     assert_eq!(
         refused.unwrap_err().detail(),
@@ -477,11 +487,7 @@ fn recent_errors_first_puts_the_newest_error_first() {
     world.attempt("a2", T2, true, &[("new", "blank", false)]);
 
     let picked = world
-        .pick(
-            &statuses(&[Wrong, Blank]),
-            5,
-            SessionOrder::RecentErrorsFirst,
-        )
+        .pick(&statuses(&[Wrong, Blank]), SessionOrder::RecentErrorsFirst)
         .unwrap();
 
     assert_eq!(picked, world.ids(&["new", "old"]));
@@ -501,7 +507,7 @@ fn due_or_wrong_questions_are_all_picked_with_due_first() {
     world.review_due("due_early", "2026-11-05T10:00:00.000Z");
 
     let picked = world
-        .pick(&statuses(&[Due, Wrong]), 100, SessionOrder::DueFirst)
+        .pick(&statuses(&[Due, Wrong]), SessionOrder::DueFirst)
         .unwrap();
 
     assert_eq!(
@@ -522,7 +528,7 @@ fn a_question_both_due_and_wrong_is_picked_once() {
     world.review_due("both", "2026-11-05T10:00:00.000Z");
 
     let picked = world
-        .pick(&statuses(&[Due, Wrong]), 100, SessionOrder::DueFirst)
+        .pick(&statuses(&[Due, Wrong]), SessionOrder::DueFirst)
         .unwrap();
 
     assert_eq!(picked, world.ids(&["both", "wrong_only"]));
@@ -534,19 +540,212 @@ fn held_questions_are_left_out() {
     world.attempt("open", T1, false, &[("q1", "blank", false)]);
 
     let picked = world
-        .pick(&QuestionFilter::default(), 5, SessionOrder::Random)
+        .pick(&QuestionFilter::default(), SessionOrder::Random)
         .unwrap();
 
     assert_eq!(picked, world.ids(&["q2"]));
 }
 
-#[test]
-fn count_caps_the_pick() {
-    let world = simple(&["q1", "q2", "q3"]);
+fn many(count: usize) -> World {
+    let names: Vec<String> = (0..count).map(|i| format!("q{i:02}")).collect();
+    simple(&names.iter().map(String::as_str).collect::<Vec<_>>())
+}
 
-    let picked = world
-        .pick(&QuestionFilter::default(), 2, SessionOrder::Random)
+const ALL_ORDERS: [SessionOrder; 2] = [SessionOrder::UnseenFirst, SessionOrder::Random];
+
+#[test]
+fn page_two_starts_after_the_first_page() {
+    let world = many(12);
+    let filter = QuestionFilter::default();
+
+    let first = world
+        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Five, 7)
+        .unwrap();
+    let second = world
+        .pick_page(&filter, SessionOrder::Random, 2, PageSize::Five, 7)
+        .unwrap();
+    let all = world
+        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 7)
         .unwrap();
 
-    assert_eq!(picked.len(), 2);
+    assert_eq!(first, all[..5]);
+    assert_eq!(second, all[5..10]);
+}
+
+#[test]
+fn the_last_page_holds_the_rest() {
+    let world = many(12);
+
+    let last = world
+        .pick_page(
+            &QuestionFilter::default(),
+            SessionOrder::Random,
+            3,
+            PageSize::Five,
+            7,
+        )
+        .unwrap();
+
+    assert_eq!(last.len(), 2);
+}
+
+#[test]
+fn pages_never_overlap_and_cover_everything_in_every_order() {
+    let world = many(12);
+    world.attempt(
+        "a1",
+        T1,
+        true,
+        &[("q00", "right", false), ("q01", "wrong", false)],
+    );
+    for order in ALL_ORDERS {
+        let pages: Vec<Vec<QuestionId>> = (1..=3)
+            .map(|page| {
+                world
+                    .pick_page(&QuestionFilter::default(), order, page, PageSize::Five, 3)
+                    .unwrap()
+            })
+            .collect();
+
+        let distinct: HashSet<&QuestionId> = pages.iter().flatten().collect();
+        assert_eq!(distinct.len(), 12, "{order:?}");
+    }
+}
+
+#[test]
+fn the_same_seed_gives_the_same_pages_and_another_seed_a_different_order() {
+    let world = many(12);
+    let page = |seed| {
+        world
+            .pick_page(
+                &QuestionFilter::default(),
+                SessionOrder::Random,
+                1,
+                PageSize::Ten,
+                seed,
+            )
+            .unwrap()
+    };
+
+    assert_eq!(page(1), page(1));
+    assert_ne!(page(1), page(2));
+}
+
+#[test]
+fn a_page_past_the_end_is_refused() {
+    let world = many(12);
+
+    for page in [0, 4] {
+        let refused = world.pick_page(
+            &QuestionFilter::default(),
+            SessionOrder::Random,
+            page,
+            PageSize::Five,
+            1,
+        );
+
+        assert!(
+            refused
+                .unwrap_err()
+                .detail()
+                .starts_with(&format!("A página {page} não existe")),
+        );
+    }
+}
+
+#[test]
+fn the_first_page_of_nothing_is_empty() {
+    let world = simple(&["q1"]);
+    world.annul("q1");
+
+    assert_eq!(
+        world
+            .pick(&QuestionFilter::default(), SessionOrder::Random)
+            .unwrap(),
+        []
+    );
+}
+
+#[test]
+fn the_summary_counts_pages_of_the_free_questions() {
+    let world = many(12);
+    world.attempt("open", T1, false, &[("q00", "blank", false)]);
+
+    let pages = world.summary(&QuestionFilter::default()).pages_by_size;
+
+    assert_eq!(
+        pages,
+        [
+            PageCount {
+                per_page: PageSize::Five,
+                pages: 3
+            },
+            PageCount {
+                per_page: PageSize::Ten,
+                pages: 2
+            },
+            PageCount {
+                per_page: PageSize::Twenty,
+                pages: 1
+            },
+        ]
+    );
+}
+
+#[test]
+fn only_five_ten_and_twenty_are_page_sizes() {
+    assert_eq!(PageSize::try_from(10), Ok(PageSize::Ten));
+    assert!(PageSize::try_from(7).is_err());
+    assert!(serde_json::from_str::<PageRequest>(r#"{"page":1,"perPage":7,"seed":1}"#).is_err());
+}
+
+#[test]
+fn pages_never_overlap_with_the_orders_that_need_history() {
+    let world = many(12);
+    let wrong: Vec<(&str, &str, bool)> = ["q00", "q01", "q02", "q03", "q04", "q05", "q06"]
+        .iter()
+        .map(|name| (*name, "wrong", false))
+        .collect();
+    world.attempt("a1", T1, true, &wrong);
+    world.review_due("q00", "2026-11-05T10:00:00.000Z");
+    world.review_due("q09", "2026-11-06T10:00:00.000Z");
+    let cases = [
+        (statuses(&[Due, Wrong]), SessionOrder::DueFirst, 8),
+        (
+            statuses(&[Wrong, Blank]),
+            SessionOrder::RecentErrorsFirst,
+            7,
+        ),
+    ];
+
+    for (filter, order, total) in cases {
+        let pages: Vec<QuestionId> = (1..=2)
+            .flat_map(|page| {
+                world
+                    .pick_page(&filter, order, page, PageSize::Five, 3)
+                    .unwrap()
+            })
+            .collect();
+
+        let distinct: HashSet<&QuestionId> = pages.iter().collect();
+        assert_eq!((pages.len(), distinct.len()), (total, total), "{order:?}");
+    }
+}
+
+#[test]
+fn an_open_attempt_does_not_change_the_order_of_the_other_questions() {
+    let world = many(12);
+    let filter = QuestionFilter::default();
+    let before = world
+        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 5)
+        .unwrap();
+    world.attempt("open", T1, false, &[("q05", "blank", false)]);
+    let held = world.id("q05");
+
+    let after = world
+        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 5)
+        .unwrap();
+
+    let expected: Vec<QuestionId> = before.into_iter().filter(|id| *id != held).collect();
+    assert_eq!(after, expected);
 }

@@ -38,127 +38,37 @@
   <form class="card filter-panel" onsubmit="return false;">
     <fieldset class="filter-status">
       <legend>Status</legend>
-      <button class="btn" type="button" aria-pressed="false">
-        Nunca resolvidas <span class="badge badge-count">131</span>
-      </button>
-      <button class="btn" type="button" aria-pressed="true">
-        Erradas <span class="badge badge-count">22</span>
-      </button>
-      <button class="btn" type="button" aria-pressed="false">
-        Sinalizadas <span class="badge badge-count">3</span>
-      </button>
+      <button class="btn" type="button" aria-pressed="false">Nunca resolvidas <span class="badge badge-count">131</span></button>
+      <button class="btn" type="button" aria-pressed="true">Erradas <span class="badge badge-count">22</span></button>
+      <button class="btn" type="button" aria-pressed="false">Sinalizadas <span class="badge badge-count">3</span></button>
     </fieldset>
     <div class="filter-selects">
       <div class="filter-select">
-        <button
-          class="filter-select-trigger"
-          type="button"
-          aria-haspopup="true"
-          aria-expanded="false"
-        >
-          <span class="filter-select-label">Área</span><span class="badge badge-count">1</span
-          ><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+        <button class="filter-select-trigger" type="button" aria-haspopup="true" aria-expanded="false">
+          <span class="filter-select-label">Área</span><span class="badge badge-count">1</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
       <div class="filter-select">
-        <button
-          class="filter-select-trigger"
-          type="button"
-          aria-haspopup="true"
-          aria-expanded="false"
-        >
-          <span class="filter-select-label">Matéria</span
-          ><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+        <button class="filter-select-trigger" type="button" aria-haspopup="true" aria-expanded="false">
+          <span class="filter-select-label">Matéria</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
       <div class="filter-select">
-        <button
-          class="filter-select-trigger"
-          type="button"
-          aria-haspopup="true"
-          aria-expanded="false"
-          disabled
-          title="Escolha uma matéria primeiro"
-        >
-          <span class="filter-select-label">Tópico</span
-          ><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+        <button class="filter-select-trigger" type="button" aria-haspopup="true" aria-expanded="false" disabled title="Escolha uma matéria primeiro">
+          <span class="filter-select-label">Tópico</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
       <div class="filter-select">
-        <button
-          class="filter-select-trigger"
-          type="button"
-          aria-haspopup="true"
-          aria-expanded="false"
-        >
-          <span class="filter-select-label">Caderno</span
-          ><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+        <button class="filter-select-trigger" type="button" aria-haspopup="true" aria-expanded="false">
+          <span class="filter-select-label">Caderno</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
     </div>
     <div class="filter-active">
       <span class="filter-active-label">Filtrando por:</span>
       <div class="filter-active-chips">
-        <span class="filter-chip"
-          ><span class="filter-chip-text">Direito Administrativo</span
-          ><button
-            class="filter-chip-remove"
-            type="button"
-            aria-label="Remover Direito Administrativo"
-          >
-            ✕
-          </button></span
-        >
-        <span class="filter-chip"
-          ><span class="filter-chip-text">Erradas</span
-          ><button class="filter-chip-remove" type="button" aria-label="Remover Erradas">
-            ✕
-          </button></span
-        >
+        <span class="filter-chip"><span class="filter-chip-text">Direito Administrativo</span><button class="filter-chip-remove" type="button" aria-label="Remover Direito Administrativo">✕</button></span>
+        <span class="filter-chip"><span class="filter-chip-text">Erradas</span><button class="filter-chip-remove" type="button" aria-label="Remover Erradas">✕</button></span>
       </div>
       <button class="btn btn-link is-inline" type="button">Limpar filtros</button>
     </div>
@@ -196,46 +106,15 @@
     </form>
   </section>
 </div>
-<nav class="pagination" aria-label="Paginação">
-  <ul class="pagination-list">
-    <li>
-      <button class="pagination-link pagination-step" type="button" disabled>
-        <svg
-          class="icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 18-6-6 6-6" /></svg
-        ><span>Anterior</span>
-      </button>
-    </li>
-    <li><button class="pagination-link" type="button" aria-current="page">1</button></li>
-    <li><button class="pagination-link" type="button">2</button></li>
-    <li><button class="pagination-link" type="button">3</button></li>
-    <li><button class="pagination-link" type="button">4</button></li>
-    <li><button class="pagination-link" type="button">5</button></li>
-    <li><span class="pagination-ellipsis" aria-hidden="true">…</span></li>
-    <li>
-      <button class="pagination-link pagination-step" type="button">
-        <span>Próximo</span
-        ><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </button>
-    </li>
-  </ul>
-</nav>
+  <nav class="pagination" aria-label="Paginação">
+    <ul class="pagination-list">
+      <li><button class="pagination-link pagination-step" type="button" disabled><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Anterior</span></button></li>
+      <li><button class="pagination-link" type="button" aria-current="page">1</button></li>
+      <li><button class="pagination-link" type="button">2</button></li>
+      <li><button class="pagination-link" type="button">3</button></li>
+      <li><button class="pagination-link" type="button">4</button></li>
+      <li><button class="pagination-link" type="button">5</button></li>
+      <li><span class="pagination-ellipsis" aria-hidden="true">…</span></li>
+      <li><button class="pagination-link pagination-step" type="button"><span>Próximo</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
+    </ul>
+  </nav>

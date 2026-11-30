@@ -233,9 +233,10 @@
   margin-left: 1rem;
 }
 
-/* ---- Result panel: counts only, then the session settings ---- */
+/* ---- Result panel: the total, then the session settings ---- */
 .result-panel {
   display: grid;
+  align-content: start;
   gap: var(--space-5);
 }
 .result-count {
@@ -297,4 +298,25 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
+}
+/* Full width under the filter bar: settings on one line, the button at the end */
+.bank-layout .result-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-6);
+}
+.bank-layout .result-settings .form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.bank-layout .result-settings .field:has(input[type="number"]) {
+  width: 7rem;
+}
+.bank-layout .result-settings .field .input {
+  width: 100%;
+}
+.bank-layout .result-actions {
+  margin-left: auto;
 }

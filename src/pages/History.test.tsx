@@ -183,6 +183,6 @@ describe("Histórico", () => {
     backend({ fail: true });
     renderPage();
     expect((await screen.findAllByRole("alert"))[0]).toHaveTextContent("Falhou.");
-    expect(screen.getAllByRole("button", { name: "Tentar novamente" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Tentar de novo" }).length).toBeGreaterThan(0);
   });
 });

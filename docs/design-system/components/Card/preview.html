@@ -4,6 +4,16 @@
     padding: 16px;
     background: var(--bg);
   }
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .stat-row > .stat {
+    max-width: none;
+    justify-items: center;
+    text-align: center;
+  }
 </style>
 <div style="display: grid; gap: 16px">
   <section class="card">
@@ -11,7 +21,7 @@
     <p class="muted" style="margin: 0 0 12px">8 questões esperam revisão.</p>
     <button class="btn btn-primary">Revisar agora</button>
   </section>
-  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 11rem)); gap: 12px">
+  <div class="stat-row">
     <div class="card card-compact stat">
       <span class="stat-name">Aproveitamento</span><span class="stat-value">72%</span>
     </div>

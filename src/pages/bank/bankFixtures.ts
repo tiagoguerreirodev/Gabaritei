@@ -27,6 +27,8 @@ export const summary: SelectionSummary = {
   matching: 140,
   inOpenAttempt: 0,
   byArea: [{ area: "Direito", questions: 140 }],
+  areaChoices: [{ area: "Direito", questions: 140 }],
+  matterChoices: [{ area: "Direito", matter: "Constitucional", questions: 140 }],
   byStatus: [
     { status: "unseen", questions: 61 },
     { status: "wrong", questions: 22 },

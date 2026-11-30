@@ -52,14 +52,17 @@ describe("Banco", () => {
       collectionId: null,
       attemptId: null,
     });
-    expect(screen.getByRole("checkbox", { name: /^Erradas/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: /^Erradas/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("radio", { name: "Simulado" })).toBeChecked();
   });
 
   it("checking_a_status_updates_the_url_and_the_summary", async () => {
     const filters = backend();
     renderBank();
-    await userEvent.click(await screen.findByRole("checkbox", { name: /^Erradas/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Erradas/ }));
     await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["wrong"]));
     expect(window.location.hash).toContain("status=wrong");
   });
@@ -72,6 +75,29 @@ describe("Banco", () => {
     await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["due", "wrong"]));
     expect(window.location.hash).toContain("ordem=dueFirst");
     expect(preset).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("blank_and_due_statuses_from_the_url_show_as_removable_chips", async () => {
+    window.location.hash = "#/?status=blank,due";
+    const filters = backend();
+    renderBank();
+    expect(await screen.findByText("Filtrando por:")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Em branco/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remover Em branco" }));
+    await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["due"]));
+    expect(window.location.hash).toContain("status=due");
+  });
+
+  it("choosing_an_area_filters_by_its_topics_and_enables_the_matter_menu", async () => {
+    const filters = backend();
+    renderBank();
+    expect(await screen.findByRole("button", { name: "Matéria" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Área" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^Direito\s*140$/ }));
+    await waitFor(() => expect(filters.at(-1)?.topicIds).toEqual([1, 2]));
+    expect(window.location.hash).toContain("areas=Direito");
+    expect(screen.getByRole("button", { name: "Matéria" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remover Direito" })).toBeInTheDocument();
   });
 
   it("clearing_filters_resets_the_url", async () => {
@@ -91,7 +117,7 @@ describe("Banco", () => {
           : { ...summary, matching: 22 },
     });
     renderBank();
-    await userEvent.click(await screen.findByRole("checkbox", { name: /^Erradas/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Erradas/ }));
     await screen.findByText("22 questões");
     releaseFirst({ ...summary, matching: 140 });
     await Promise.resolve();

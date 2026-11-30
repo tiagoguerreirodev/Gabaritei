@@ -4,15 +4,19 @@ import { api } from "../api";
 import type { FeedbackMode } from "../bindings/FeedbackMode";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
 import type { SessionOrder } from "../bindings/SessionOrder";
+import type { TopicTree } from "../bindings/TopicTree";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
 import ResultPanel from "./bank/ResultPanel";
-import SourceFilter from "./bank/SourceFilter";
+import ActiveFilters from "./bank/ActiveFilters";
+import CollectionMenu from "./bank/CollectionMenu";
 import StatusFilter from "./bank/StatusFilter";
-import TopicFilter from "./bank/TopicFilter";
+import TopicMenus from "./bank/TopicMenus";
 import { bancoSearch, emptyFilter, parseBanco } from "./bank/filterUrl";
 import type { BancoParams, BancoState } from "./bank/filterUrl";
 import { presets } from "./bank/presets";
+import { effectiveTopicIds, pruneScope, scopeOf } from "./bank/topicScope";
+import type { TopicScope } from "./bank/topicScope";
 
 const presetButtons = [
   { label: "Revisões de hoje", preset: presets.reviews },
@@ -26,9 +30,21 @@ export default function Bank() {
   const filterKey = () => JSON.stringify(state().filter);
 
   const [tree, { refetch: refetchTree }] = createResource(() => api.topicsTree());
-  const [summary, { refetch: refetchSummary }] = createResource(
-    () => state().filter,
-    (filter) => api.selectionSummary(filter),
+  /** The tree once loaded; reading a failed resource throws, so only a ready one is read. */
+  const loadedTree = () => (tree.state === "ready" ? tree() : undefined);
+  const scope = () => {
+    const loaded = loadedTree();
+    return loaded ? scopeOf(loaded, state()) : undefined;
+  };
+  /** The filter the backend counts: the menus' areas and matters stand for their topics. */
+  const backendFilter = (): QuestionFilter | undefined => {
+    const loaded = loadedTree();
+    const chosen = scope();
+    if (!loaded || !chosen) return undefined;
+    return { ...state().filter, topicIds: effectiveTopicIds(loaded, chosen) };
+  };
+  const [summary, { refetch: refetchSummary }] = createResource(backendFilter, (filter) =>
+    api.selectionSummary(filter),
   );
   /** The latest summary, or nothing if loading failed (reading a failed resource throws). */
   const currentSummary = () => (summary.error ? undefined : summary.latest);
@@ -37,11 +53,21 @@ export default function Bank() {
     setParams(bancoSearch({ ...state(), ...change }), { replace: true });
   const updateFilter = (change: Partial<QuestionFilter>) =>
     update({ filter: { ...state().filter, ...change } });
-  const clearFilters = () => update({ filter: emptyFilter });
+  const updateScope = (loaded: TopicTree, chosen: TopicScope) => {
+    const { areas, matters, topicIds } = pruneScope(loaded, chosen);
+    update({ areas, matters, filter: { ...state().filter, topicIds } });
+  };
+  const clearFilters = () => update({ filter: emptyFilter, areas: [], matters: [] });
 
-  const filtering = () => filterKey() !== JSON.stringify(emptyFilter);
+  const filtering = () =>
+    filterKey() !== JSON.stringify(emptyFilter) ||
+    state().areas.length > 0 ||
+    state().matters.length > 0;
   const isPressed = (preset: Partial<BancoState>) =>
-    JSON.stringify(preset.filter) === filterKey() && preset.order === state().order;
+    JSON.stringify(preset.filter) === filterKey() &&
+    preset.order === state().order &&
+    state().areas.length === 0 &&
+    state().matters.length === 0;
 
   return (
     <section class="page">
@@ -78,7 +104,7 @@ export default function Bank() {
                     type="button"
                     class="btn"
                     aria-pressed={isPressed(preset)}
-                    onClick={() => update({ ...preset })}
+                    onClick={() => update({ areas: [], matters: [], ...preset })}
                   >
                     {label}
                   </button>
@@ -91,33 +117,37 @@ export default function Bank() {
                 aria-label="Filtros"
                 onSubmit={(e) => e.preventDefault()}
               >
-                <TopicFilter
-                  tree={loaded()}
-                  counts={currentSummary()?.byTopic ?? []}
-                  selected={state().filter.topicIds}
-                  onChange={(topicIds) => updateFilter({ topicIds })}
-                />
                 <StatusFilter
                   counts={currentSummary()?.byStatus ?? []}
                   selected={state().filter.statuses}
                   onChange={(statuses) => updateFilter({ statuses })}
                 />
-                <SourceFilter
-                  collectionId={state().filter.collectionId}
-                  attemptId={state().filter.attemptId}
-                  onCollection={(collectionId) => updateFilter({ collectionId })}
-                  onClearAttempt={() => updateFilter({ attemptId: null })}
-                />
-                <div class="filter-panel-footer">
-                  <button
-                    type="button"
-                    class="btn btn-link is-inline"
-                    disabled={!filtering()}
-                    onClick={clearFilters}
-                  >
-                    Limpar filtros
-                  </button>
+                <div class="filter-selects">
+                  <TopicMenus
+                    tree={loaded()}
+                    counts={currentSummary()?.byTopic ?? []}
+                    scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
+                    onChange={(chosen) => updateScope(loaded(), chosen)}
+                  />
+                  <CollectionMenu
+                    collectionId={state().filter.collectionId}
+                    onChange={(collectionId) => updateFilter({ collectionId })}
+                  />
                 </div>
+                <Show when={filtering()}>
+                  <ActiveFilters
+                    tree={loaded()}
+                    scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
+                    statuses={state().filter.statuses}
+                    collectionId={state().filter.collectionId}
+                    attemptId={state().filter.attemptId}
+                    onScope={(chosen) => updateScope(loaded(), chosen)}
+                    onStatuses={(statuses) => updateFilter({ statuses })}
+                    onCollection={(collectionId) => updateFilter({ collectionId })}
+                    onClearAttempt={() => updateFilter({ attemptId: null })}
+                    onClear={clearFilters}
+                  />
+                </Show>
               </form>
               <ResourceView
                 value={currentSummary()}
@@ -147,7 +177,7 @@ export default function Bank() {
                   >
                     <ResultPanel
                       summary={loadedSummary()}
-                      filter={state().filter}
+                      filter={backendFilter() ?? state().filter}
                       order={state().order}
                       mode={state().mode}
                       onOrder={(order: SessionOrder) => update({ order })}
@@ -160,10 +190,7 @@ export default function Bank() {
           </>
         )}
       </ResourceView>
-      <NewTopicForm
-        tree={tree.state === "ready" ? tree() : undefined}
-        onCreated={() => void refetchTree()}
-      />
+      <NewTopicForm tree={loadedTree()} onCreated={() => void refetchTree()} />
     </section>
   );
 }

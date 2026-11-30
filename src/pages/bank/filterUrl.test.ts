@@ -11,6 +11,8 @@ describe("Banco URL state", () => {
         collectionId: "c-1",
         attemptId: "a-1",
       },
+      areas: ["Direito", "Português, língua"],
+      matters: ["Direito › Constitucional"],
       order: "random",
       mode: "exam",
     };
@@ -26,6 +28,8 @@ describe("Banco URL state", () => {
     });
     expect(parsed).toEqual({
       filter: { ...emptyFilter, topicIds: [3], statuses: ["wrong"] },
+      areas: [],
+      matters: [],
       order: null,
       mode: "study",
     });
@@ -35,6 +39,8 @@ describe("Banco URL state", () => {
     expect(bancoSearch(emptyBancoState)).toEqual({
       assuntos: undefined,
       status: undefined,
+      areas: undefined,
+      materias: undefined,
       caderno: undefined,
       tentativa: undefined,
       ordem: undefined,

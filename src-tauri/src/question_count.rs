@@ -5,14 +5,12 @@ use ts_rs::TS;
 
 pub const MIN_COUNT: u32 = 1;
 const DEFAULT_COUNT: u32 = 10;
-const SELECTION_DEFAULT_COUNT: u32 = 20;
 
 #[derive(Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum CountContext {
     Generation,
-    Selection { available: u32 },
 }
 
 #[derive(Debug, PartialEq, Serialize, TS)]
@@ -26,17 +24,12 @@ pub struct CountLimits {
 
 impl CountContext {
     pub fn limits(self) -> CountLimits {
-        let (max, default) = match self {
-            Self::Generation => (crate::ai::generate::MAX_COUNT, DEFAULT_COUNT),
-            Self::Selection { available } => (
-                available.min(crate::attempts::MAX_SELECTION_SESSION),
-                SELECTION_DEFAULT_COUNT,
-            ),
-        };
-        CountLimits {
-            min: MIN_COUNT,
-            max,
-            initial: default.min(max),
+        match self {
+            Self::Generation => CountLimits {
+                min: MIN_COUNT,
+                max: crate::ai::generate::MAX_COUNT,
+                initial: DEFAULT_COUNT,
+            },
         }
     }
 }
@@ -55,19 +48,5 @@ mod tests {
                 initial: 10
             }
         );
-    }
-
-    #[test]
-    fn selection_defaults_to_twenty_within_what_is_available() {
-        for (available, max, initial) in [(0, 0, 0), (4, 4, 4), (250, 200, 20)] {
-            assert_eq!(
-                CountContext::Selection { available }.limits(),
-                CountLimits {
-                    min: 1,
-                    max,
-                    initial
-                }
-            );
-        }
     }
 }

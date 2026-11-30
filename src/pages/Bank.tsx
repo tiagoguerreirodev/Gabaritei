@@ -1,5 +1,5 @@
 import { A, useSearchParams } from "@solidjs/router";
-import { For, Show, createMemo, createResource } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource } from "solid-js";
 import { api } from "../api";
 import type { FeedbackMode } from "../bindings/FeedbackMode";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
@@ -10,7 +10,7 @@ import ResultPanel from "./bank/ResultPanel";
 import SourceFilter from "./bank/SourceFilter";
 import StatusFilter from "./bank/StatusFilter";
 import TopicFilter from "./bank/TopicFilter";
-import { bancoSearch, emptyFilter, parseBanco } from "./bank/filterUrl";
+import { bancoSearch, emptyFilter, newSeed, parseBanco } from "./bank/filterUrl";
 import type { BancoParams, BancoState } from "./bank/filterUrl";
 import { presets } from "./bank/presets";
 
@@ -33,8 +33,16 @@ export default function Bank() {
   /** The latest summary, or nothing if loading failed (reading a failed resource throws). */
   const currentSummary = () => (summary.error ? undefined : summary.latest);
 
-  const update = (change: Partial<BancoState>) =>
-    setParams(bancoSearch({ ...state(), ...change }), { replace: true });
+  /** Any change but the page itself or the mode goes back to page 1 with a new seed. */
+  const update = (change: Partial<BancoState>) => {
+    const keepsPage = Object.keys(change).every((key) => ["page", "seed", "mode"].includes(key));
+    const reset = keepsPage ? {} : { page: 1, seed: newSeed() };
+    setParams(bancoSearch({ ...state(), ...reset, ...change }), { replace: true });
+  };
+  // The seed lives in the URL, so a remount or a finished session keeps the same pages.
+  createEffect(() => {
+    if (state().seed === null) update({ seed: newSeed() });
+  });
   const updateFilter = (change: Partial<QuestionFilter>) =>
     update({ filter: { ...state().filter, ...change } });
   const clearFilters = () => update({ filter: emptyFilter });
@@ -150,6 +158,11 @@ export default function Bank() {
                       filter={state().filter}
                       order={state().order}
                       mode={state().mode}
+                      page={state().page}
+                      perPage={state().perPage}
+                      seed={state().seed ?? 0}
+                      onPage={(page) => update({ page })}
+                      onPerPage={(perPage) => update({ perPage })}
                       onOrder={(order: SessionOrder) => update({ order })}
                       onMode={(mode: FeedbackMode) => update({ mode })}
                     />

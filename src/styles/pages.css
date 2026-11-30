@@ -76,3 +76,20 @@
 .option-letter {
   font-weight: 700;
 }
+
+/* Histórico: the title with the Origem and Modo filters beside it. */
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: var(--content-width-wide);
+  margin-bottom: var(--space-6);
+}
+.history-head h1 {
+  margin: 0;
+}
+.history-head .form-row {
+  min-width: min(26rem, 100%);
+}

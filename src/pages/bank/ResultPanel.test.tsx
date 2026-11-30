@@ -70,7 +70,7 @@ describe("ResultPanel", () => {
     await userEvent.selectOptions(screen.getByLabelText("Por página"), "10");
     expect(onPerPage).toHaveBeenCalledWith(10);
     await userEvent.click(screen.getByRole("button", { name: "Próxima" }));
-    expect(onPage).toHaveBeenCalledWith(3, 7);
+    expect(onPage).toHaveBeenCalledWith(3);
     expect(screen.getByText("Página 2 de 7")).toBeInTheDocument();
   });
 

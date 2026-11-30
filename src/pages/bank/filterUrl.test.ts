@@ -40,6 +40,11 @@ describe("Banco URL state", () => {
     });
   });
 
+  it("ignores_a_seed_the_backend_cannot_take", () => {
+    expect(parseBanco({ semente: "4294967296" }).seed).toBeNull();
+    expect(parseBanco({ semente: "4294967295" }).seed).toBe(4294967295);
+  });
+
   it("omits_empty_fields", () => {
     expect(bancoSearch(emptyBancoState)).toEqual({
       assuntos: undefined,

@@ -12,8 +12,6 @@ import { feedbackModes, modeHint, modeLabel, sessionOrderLabels } from "../../la
 import { openAttempt } from "../../navigation";
 import { pageSizes } from "./filterUrl";
 
-const SEED_RANGE = 2 ** 31;
-
 /** What the filters match (counts only) and the settings to start a session from it. */
 export default function ResultPanel(props: {
   summary: SelectionSummary;
@@ -22,15 +20,14 @@ export default function ResultPanel(props: {
   mode: FeedbackMode;
   page: number;
   perPage: PageSize;
-  /** `null` until a page is chosen; the panel then uses a seed of its own. */
-  seed: number | null;
+  /** Chosen by Banco and kept in the URL; every page of one order uses the same seed. */
+  seed: number;
   onOrder: (order: SessionOrder) => void;
   onMode: (mode: FeedbackMode) => void;
-  onPage: (page: number, seed: number) => void;
+  onPage: (page: number) => void;
   onPerPage: (perPage: PageSize) => void;
 }) {
   const [wholeCollection, setWholeCollection] = createSignal(true);
-  const ownSeed = 1 + Math.floor(Math.random() * SEED_RANGE);
   const [busy, setBusy] = createSignal(false);
   const [startError, setStartError] = createSignal<string>();
 
@@ -50,7 +47,6 @@ export default function ResultPanel(props: {
     async (id) => (await api.collection(id)).attempts.find((a) => a.finishedAt === null)?.id,
   );
 
-  const seed = () => props.seed ?? ownSeed;
   const pages = () =>
     props.summary.pagesBySize.find((entry) => entry.perPage === props.perPage)?.pages ?? 0;
   const pageValid = () => props.page >= 1 && props.page <= pages();
@@ -73,7 +69,7 @@ export default function ResultPanel(props: {
           kind: "filter",
           filter: props.filter,
           order: chosenOrder,
-          page: { page: props.page, perPage: props.perPage, seed: seed() },
+          page: { page: props.page, perPage: props.perPage, seed: props.seed },
         }
       : undefined;
   };
@@ -169,7 +165,7 @@ export default function ResultPanel(props: {
               type="button"
               class="btn"
               disabled={props.page <= 1}
-              onClick={() => props.onPage(props.page - 1, seed())}
+              onClick={() => props.onPage(props.page - 1)}
             >
               Anterior
             </button>
@@ -180,7 +176,7 @@ export default function ResultPanel(props: {
               type="button"
               class="btn"
               disabled={props.page >= pages()}
-              onClick={() => props.onPage(props.page + 1, seed())}
+              onClick={() => props.onPage(props.page + 1)}
             >
               Próxima
             </button>

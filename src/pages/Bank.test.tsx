@@ -1,5 +1,5 @@
 import { HashRouter, Route } from "@solidjs/router";
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -61,6 +61,25 @@ describe("Banco", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: /^Erradas/ }));
     await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["wrong"]));
     expect(window.location.hash).toContain("status=wrong");
+  });
+
+  it("keeps_the_seed_of_the_url_and_writes_one_when_missing", async () => {
+    window.location.hash = "#/?semente=42";
+    backend();
+    const first = renderBank();
+    await screen.findByRole("checkbox", { name: /^Erradas/ });
+    expect(window.location.hash).toContain("semente=42");
+    first.unmount();
+
+    window.location.hash = "#/";
+    backend();
+    renderBank();
+    await waitFor(() => expect(window.location.hash).toMatch(/semente=\d+/));
+    const written = window.location.hash;
+    cleanup();
+    renderBank();
+    await screen.findByRole("checkbox", { name: /^Erradas/ });
+    expect(window.location.hash).toBe(written);
   });
 
   it("a_preset_sets_filters_and_order", async () => {

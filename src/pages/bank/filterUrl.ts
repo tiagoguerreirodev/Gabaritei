@@ -60,8 +60,16 @@ export function parseBanco(params: BancoParams): BancoState {
     mode: params.modo && isOneOf(feedbackModes, params.modo) ? params.modo : "study",
     page: positiveInteger(params.pagina) ?? 1,
     perPage: pageSizes.find((size) => String(size) === params.porpagina) ?? defaultPageSize,
-    seed: positiveInteger(params.semente) ?? null,
+    seed: positiveInteger(params.semente, MAX_SEED) ?? null,
   };
+}
+
+/** The backend's seed is a `u32`. */
+const MAX_SEED = 2 ** 32 - 1;
+
+/** A new seed for the order of Aleatória, kept in the URL so every page uses the same one. */
+export function newSeed(): number {
+  return 1 + Math.floor(Math.random() * MAX_SEED);
 }
 
 /** The URL query for a state; empty parts are `undefined` so the router leaves them out. */
@@ -103,9 +111,9 @@ function joinList(values: (string | number)[]): string | undefined {
   return values.length > 0 ? values.join(",") : undefined;
 }
 
-function positiveInteger(text: string | undefined): number | undefined {
+function positiveInteger(text: string | undefined, max = Number.MAX_SAFE_INTEGER) {
   const value = Number(text);
-  return text && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  return text && Number.isSafeInteger(value) && value > 0 && value <= max ? value : undefined;
 }
 
 function parseTopicId(text: string): number[] {

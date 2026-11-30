@@ -296,11 +296,14 @@ pub(crate) fn pick(
             .unwrap_or("Ordem não permitida para este filtro.");
         return Err(AppError::Invalid(message.into()));
     }
-    let mut free: Vec<Candidate> = load_candidates(conn, filter, now)?
+    // Shuffle every match, held ones included, so the order depends only on the matching set
+    // and the seed, not on which questions an open attempt holds right now.
+    let mut matching: Vec<Candidate> = load_candidates(conn, filter, now)?
         .into_iter()
-        .filter(|c| c.matches(filter) && !c.held)
+        .filter(|c| c.matches(filter))
         .collect();
-    free.shuffle(&mut StdRng::seed_from_u64(request.seed.into()));
+    matching.shuffle(&mut StdRng::seed_from_u64(request.seed.into()));
+    let free: Vec<Candidate> = matching.into_iter().filter(|c| !c.held).collect();
     let ordered = match order {
         SessionOrder::Random => free,
         SessionOrder::UnseenFirst => unseen_first(free, |c| c.last_answered.clone()),

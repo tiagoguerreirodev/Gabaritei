@@ -698,3 +698,54 @@ fn only_five_ten_and_twenty_are_page_sizes() {
     assert!(PageSize::try_from(7).is_err());
     assert!(serde_json::from_str::<PageRequest>(r#"{"page":1,"perPage":7,"seed":1}"#).is_err());
 }
+
+#[test]
+fn pages_never_overlap_with_the_orders_that_need_history() {
+    let world = many(12);
+    let wrong: Vec<(&str, &str, bool)> = ["q00", "q01", "q02", "q03", "q04", "q05", "q06"]
+        .iter()
+        .map(|name| (*name, "wrong", false))
+        .collect();
+    world.attempt("a1", T1, true, &wrong);
+    world.review_due("q00", "2026-11-05T10:00:00.000Z");
+    world.review_due("q09", "2026-11-06T10:00:00.000Z");
+    let cases = [
+        (statuses(&[Due, Wrong]), SessionOrder::DueFirst, 8),
+        (
+            statuses(&[Wrong, Blank]),
+            SessionOrder::RecentErrorsFirst,
+            7,
+        ),
+    ];
+
+    for (filter, order, total) in cases {
+        let pages: Vec<QuestionId> = (1..=2)
+            .flat_map(|page| {
+                world
+                    .pick_page(&filter, order, page, PageSize::Five, 3)
+                    .unwrap()
+            })
+            .collect();
+
+        let distinct: HashSet<&QuestionId> = pages.iter().collect();
+        assert_eq!((pages.len(), distinct.len()), (total, total), "{order:?}");
+    }
+}
+
+#[test]
+fn an_open_attempt_does_not_change_the_order_of_the_other_questions() {
+    let world = many(12);
+    let filter = QuestionFilter::default();
+    let before = world
+        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 5)
+        .unwrap();
+    world.attempt("open", T1, false, &[("q05", "blank", false)]);
+    let held = world.id("q05");
+
+    let after = world
+        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 5)
+        .unwrap();
+
+    let expected: Vec<QuestionId> = before.into_iter().filter(|id| *id != held).collect();
+    assert_eq!(after, expected);
+}

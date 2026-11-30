@@ -381,6 +381,36 @@ fn topic_counts_ignore_the_topic_filter() {
 }
 
 #[test]
+fn area_and_matter_choices_count_a_multi_topic_question_once() {
+    let world = world(&[
+        ("q1", &[("Direito", "A"), ("Direito", "B")]),
+        ("q2", &[("Direito", "B")]),
+    ]);
+    let filter = QuestionFilter {
+        topic_ids: vec![world.topic("A")],
+        ..QuestionFilter::default()
+    };
+
+    let summary = world.summary(&filter);
+
+    assert_eq!(
+        summary.area_choices,
+        [AreaCount {
+            area: "Direito".into(),
+            questions: 2
+        }]
+    );
+    assert_eq!(
+        summary.matter_choices,
+        [MatterCount {
+            area: "Direito".into(),
+            matter: "Matéria".into(),
+            questions: 2
+        }]
+    );
+}
+
+#[test]
 fn areas_follow_the_whole_filter_in_portuguese_order() {
     let world = world(&[
         ("q1", &[("Português", "A")]),

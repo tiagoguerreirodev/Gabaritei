@@ -12,9 +12,7 @@ import type { TopicScope } from "./topicScope";
 describe("TopicMenus", () => {
   const renderMenus = (scope: TopicScope) => {
     const onChange = vi.fn();
-    render(() => (
-      <TopicMenus tree={tree} counts={summary.byTopic} scope={scope} onChange={onChange} />
-    ));
+    render(() => <TopicMenus tree={tree} counts={summary} scope={scope} onChange={onChange} />);
     return onChange;
   };
   const none: TopicScope = { areas: [], matters: [], topicIds: [] };

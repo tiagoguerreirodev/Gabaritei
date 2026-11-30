@@ -115,6 +115,16 @@ pub struct AreaCount {
     pub questions: u32,
 }
 
+/// A matter is only unique inside its area.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MatterCount {
+    pub area: String,
+    pub matter: String,
+    pub questions: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -145,6 +155,10 @@ pub struct SelectionSummary {
     pub by_status: Vec<StatusCount>,
     /// Ignores the topic filter, so each topic shows what checking it would give.
     pub by_topic: Vec<TopicCount>,
+    /// Like `by_topic`, per area: a question under several topics of one area counts once.
+    pub area_choices: Vec<AreaCount>,
+    /// Like `area_choices`, per matter.
+    pub matter_choices: Vec<MatterCount>,
     pub allowed_orders: Vec<SessionOrder>,
 }
 
@@ -156,20 +170,7 @@ pub fn summary(
     let candidates = load_candidates(conn, filter, now)?;
     let matching: Vec<&Candidate> = candidates.iter().filter(|c| c.matches(filter)).collect();
 
-    let mut by_area: HashMap<&str, u32> = HashMap::new();
-    for candidate in &matching {
-        for area in candidate.areas() {
-            *by_area.entry(area).or_default() += 1;
-        }
-    }
-    let mut by_area: Vec<AreaCount> = by_area
-        .into_iter()
-        .map(|(area, questions)| AreaCount {
-            area: area.to_owned(),
-            questions,
-        })
-        .collect();
-    by_area.sort_by(|a, b| cmp_pt(&a.area, &b.area));
+    let by_area = area_counts(&matching);
 
     let by_status = StudyStatus::ALL
         .iter()
@@ -181,10 +182,11 @@ pub fn summary(
         })
         .collect();
 
+    let in_status: Vec<&Candidate> = candidates.iter().filter(|c| c.has_status(filter)).collect();
     let mut by_topic: HashMap<TopicId, u32> = HashMap::new();
-    for candidate in candidates.iter().filter(|c| c.has_status(filter)) {
-        for (topic_id, _) in &candidate.topics {
-            *by_topic.entry(*topic_id).or_default() += 1;
+    for candidate in &in_status {
+        for topic in &candidate.topics {
+            *by_topic.entry(topic.id).or_default() += 1;
         }
     }
     let mut by_topic: Vec<TopicCount> = by_topic
@@ -202,8 +204,47 @@ pub fn summary(
         by_area,
         by_status,
         by_topic,
+        area_choices: area_counts(&in_status),
+        matter_choices: matter_counts(&in_status),
         allowed_orders: SessionOrder::allowed_for(&filter.statuses),
     })
+}
+
+fn area_counts(candidates: &[&Candidate]) -> Vec<AreaCount> {
+    let mut counts: HashMap<&str, u32> = HashMap::new();
+    for candidate in candidates {
+        for area in candidate.areas() {
+            *counts.entry(area).or_default() += 1;
+        }
+    }
+    let mut counts: Vec<AreaCount> = counts
+        .into_iter()
+        .map(|(area, questions)| AreaCount {
+            area: area.to_owned(),
+            questions,
+        })
+        .collect();
+    counts.sort_by(|a, b| cmp_pt(&a.area, &b.area));
+    counts
+}
+
+fn matter_counts(candidates: &[&Candidate]) -> Vec<MatterCount> {
+    let mut counts: HashMap<(&str, &str), u32> = HashMap::new();
+    for candidate in candidates {
+        for (area, matter) in candidate.matters() {
+            *counts.entry((area, matter)).or_default() += 1;
+        }
+    }
+    let mut counts: Vec<MatterCount> = counts
+        .into_iter()
+        .map(|((area, matter), questions)| MatterCount {
+            area: area.to_owned(),
+            matter: matter.to_owned(),
+            questions,
+        })
+        .collect();
+    counts.sort_by(|a, b| cmp_pt(&a.area, &b.area).then_with(|| cmp_pt(&a.matter, &b.matter)));
+    counts
 }
 
 /// Up to `count` questions matching the filter, not held by an open attempt, in `order`.
@@ -301,10 +342,17 @@ struct QuestionFacts {
     flagged: bool,
 }
 
+/// A topic with the area and matter above it.
+struct TopicPlace {
+    id: TopicId,
+    area: String,
+    matter: String,
+}
+
 struct Candidate {
     id: QuestionId,
-    /// Every topic the question is under, with its area.
-    topics: Vec<(TopicId, String)>,
+    /// Every topic the question is under.
+    topics: Vec<TopicPlace>,
     facts: QuestionFacts,
     held: bool,
     last_answered: Option<String>,
@@ -322,7 +370,7 @@ impl Candidate {
             || self
                 .topics
                 .iter()
-                .any(|(id, _)| filter.topic_ids.contains(id))
+                .any(|topic| filter.topic_ids.contains(&topic.id))
     }
 
     fn has_status(&self, filter: &QuestionFilter) -> bool {
@@ -330,7 +378,17 @@ impl Candidate {
     }
 
     fn areas(&self) -> HashSet<&str> {
-        self.topics.iter().map(|(_, area)| area.as_str()).collect()
+        self.topics
+            .iter()
+            .map(|topic| topic.area.as_str())
+            .collect()
+    }
+
+    fn matters(&self) -> HashSet<(&str, &str)> {
+        self.topics
+            .iter()
+            .map(|topic| (topic.area.as_str(), topic.matter.as_str()))
+            .collect()
     }
 }
 
@@ -411,18 +469,23 @@ fn question_set(
     Ok(ids)
 }
 
-fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<(TopicId, String)>>> {
+fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<TopicPlace>>> {
     let mut stmt = conn.prepare(
-        "SELECT qt.question_id, t.id, t.area FROM question_topics qt
+        "SELECT qt.question_id, t.id, t.area, t.matter FROM question_topics qt
          JOIN topics t ON t.id = qt.topic_id",
     )?;
-    let mut topics: HashMap<QuestionId, Vec<(TopicId, String)>> = HashMap::new();
-    for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
-        let (question_id, topic_id, area) = row?;
-        topics
-            .entry(question_id)
-            .or_default()
-            .push((topic_id, area));
+    let mut topics: HashMap<QuestionId, Vec<TopicPlace>> = HashMap::new();
+    let rows = stmt.query_map([], |r| {
+        let place = TopicPlace {
+            id: r.get(1)?,
+            area: r.get(2)?,
+            matter: r.get(3)?,
+        };
+        Ok((r.get::<_, QuestionId>(0)?, place))
+    })?;
+    for row in rows {
+        let (question_id, place) = row?;
+        topics.entry(question_id).or_default().push(place);
     }
     Ok(topics)
 }

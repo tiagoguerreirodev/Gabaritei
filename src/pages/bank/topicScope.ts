@@ -1,3 +1,5 @@
+import type { AreaCount } from "../../bindings/AreaCount";
+import type { MatterCount } from "../../bindings/MatterCount";
 import type { TopicCount } from "../../bindings/TopicCount";
 import type { TopicId } from "../../bindings/TopicId";
 import type { TopicTree } from "../../bindings/TopicTree";
@@ -31,46 +33,54 @@ export function scopeOf(tree: TopicTree, state: BancoState): TopicScope {
         areas.add(area.name);
         matters.add(matterKey(area.name, matter.name));
       }
-  return { areas: [...areas], matters: [...matters], topicIds };
+  return pruneScope(tree, { areas: [...areas], matters: [...matters], topicIds });
 }
 
-/** The topics the backend filters by: the narrowest level the user chose. */
+/**
+ * The topics the backend filters by. Each branch narrows to the deepest level chosen in it: an
+ * area with no chosen matter keeps all its topics, and so does a matter with no chosen topic.
+ */
 export function effectiveTopicIds(tree: TopicTree, scope: TopicScope): TopicId[] {
-  if (scope.topicIds.length > 0) return scope.topicIds;
-  const chosen = scope.matters.length > 0 ? scope.matters : scope.areas;
-  const level = scope.matters.length > 0 ? "matter" : "area";
-  return tree.areas.flatMap((area) =>
-    area.matters.flatMap((matter) => {
-      const key = level === "matter" ? matterKey(area.name, matter.name) : area.name;
-      return chosen.includes(key) ? matter.topics.map((topic) => topic.topicId) : [];
-    }),
-  );
+  return tree.areas.flatMap((area) => {
+    const areaChosen = scope.areas.includes(area.name);
+    const areaNarrowed = area.matters.some((matter) =>
+      scope.matters.includes(matterKey(area.name, matter.name)),
+    );
+    return area.matters.flatMap((matter) => {
+      const allTopics = matter.topics.map((topic) => topic.topicId);
+      const chosenTopics = allTopics.filter((id) => scope.topicIds.includes(id));
+      if (chosenTopics.length > 0) return chosenTopics;
+      const matterChosen = scope.matters.includes(matterKey(area.name, matter.name));
+      return matterChosen || (areaChosen && !areaNarrowed) ? allTopics : [];
+    });
+  });
 }
 
-export function areaOptions(tree: TopicTree, counts: TopicCount[]): MenuOption[] {
-  const byTopic = questionsByTopic(counts);
+export function areaOptions(tree: TopicTree, counts: AreaCount[]): MenuOption[] {
+  const byArea = new Map(counts.map((count) => [count.area, count.questions]));
   return tree.areas.map((area) => ({
     value: area.name,
     label: area.name,
-    questions: sum(area.matters.flatMap((m) => m.topics).map((t) => byTopic(t.topicId))),
+    questions: byArea.get(area.name) ?? 0,
   }));
 }
 
 /** Matters of the chosen areas only. */
 export function matterOptions(
   tree: TopicTree,
-  counts: TopicCount[],
+  counts: MatterCount[],
   areas: string[],
 ): MenuOption[] {
-  const byTopic = questionsByTopic(counts);
+  const byMatter = new Map(
+    counts.map((count) => [matterKey(count.area, count.matter), count.questions]),
+  );
   return tree.areas
     .filter((area) => areas.includes(area.name))
     .flatMap((area) =>
-      area.matters.map((matter) => ({
-        value: matterKey(area.name, matter.name),
-        label: matter.name,
-        questions: sum(matter.topics.map((t) => byTopic(t.topicId))),
-      })),
+      area.matters.map((matter) => {
+        const value = matterKey(area.name, matter.name);
+        return { value, label: matter.name, questions: byMatter.get(value) ?? 0 };
+      }),
     );
 }
 
@@ -94,20 +104,20 @@ export function topicOptions(
   );
 }
 
-/** Drops chosen matters outside the chosen areas, and topics outside the chosen matters. */
+/**
+ * Drops what the tree doesn't have (a renamed or removed value in an old link), chosen matters
+ * outside the chosen areas, and topics outside the chosen matters.
+ */
 export function pruneScope(tree: TopicTree, scope: TopicScope): TopicScope {
+  const areas = scope.areas.filter((name) => tree.areas.some((area) => area.name === name));
   const matters = scope.matters.filter((key) =>
-    matterOptions(tree, [], scope.areas).some((option) => option.value === key),
+    matterOptions(tree, [], areas).some((option) => option.value === key),
   );
   const allowed = topicOptions(tree, [], matters).map((option) => Number(option.value));
-  return { ...scope, matters, topicIds: scope.topicIds.filter((id) => allowed.includes(id)) };
+  return { areas, matters, topicIds: scope.topicIds.filter((id) => allowed.includes(id)) };
 }
 
 function questionsByTopic(counts: TopicCount[]) {
   const byId = new Map(counts.map((count) => [count.topicId, count.questions]));
   return (id: TopicId) => byId.get(id) ?? 0;
-}
-
-function sum(values: number[]): number {
-  return values.reduce((total, value) => total + value, 0);
 }

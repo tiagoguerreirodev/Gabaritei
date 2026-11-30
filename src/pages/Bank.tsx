@@ -125,7 +125,7 @@ export default function Bank() {
                 <div class="filter-selects">
                   <TopicMenus
                     tree={loaded()}
-                    counts={currentSummary()?.byTopic ?? []}
+                    counts={currentSummary() ?? { areaChoices: [], matterChoices: [], byTopic: [] }}
                     scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
                     onChange={(chosen) => updateScope(loaded(), chosen)}
                   />

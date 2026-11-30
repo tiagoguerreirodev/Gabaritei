@@ -7,9 +7,10 @@ import type { SelectionSummary } from "../../bindings/SelectionSummary";
 import type { SessionOrder } from "../../bindings/SessionOrder";
 import type { SessionSource } from "../../bindings/SessionSource";
 import { InlineError, errorMessage } from "../../components/states";
-import { formatNumber, questionCount } from "../../format";
+import { questionCount } from "../../format";
 import { feedbackModes, modeHint, modeLabel, sessionOrderLabels } from "../../labels";
 import { openAttempt } from "../../navigation";
+import Pagination from "../../components/Pagination";
 import { pageSizes } from "./filterUrl";
 
 /** What the filters match (counts only) and the settings to start a session from it. */
@@ -92,120 +93,99 @@ export default function ResultPanel(props: {
   };
 
   return (
-    <section class="card result-panel" aria-label="Resultado">
-      <div>
-        <p class="result-count" aria-live="polite">
-          {questionCount(props.summary.matching)}
-        </p>
-        <Show when={props.summary.inOpenAttempt > 0}>
-          <p class="result-note">
-            {formatNumber(props.summary.inOpenAttempt)} em tentativa aberta ficam de fora.
+    <>
+      <section class="card result-panel" aria-label="Resultado">
+        <div>
+          <p class="result-count" aria-live="polite">
+            {questionCount(props.summary.matching)}
           </p>
-        </Show>
-      </div>
-      <form
-        class="result-settings"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canStart() || continuing()) void start();
-        }}
-      >
-        <Show when={onlyCollection()}>
-          <fieldset class="radio-row">
-            <legend>Questões</legend>
-            <label>
-              <input
-                type="radio"
-                name="collection-scope"
-                checked={wholeCollection()}
-                onChange={() => setWholeCollection(true)}
-              />
-              Todas as questões do caderno
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="collection-scope"
-                checked={!wholeCollection()}
-                onChange={() => setWholeCollection(false)}
-              />
-              Escolher uma página
-            </label>
-          </fieldset>
-        </Show>
-        <Show when={!startsWholeCollection() && available() > 0}>
-          <div class="form-row">
-            <label class="field">
-              <span class="field-label">Por página</span>
-              <select
-                class="input"
-                value={props.perPage}
-                onChange={(event) => props.onPerPage(Number(event.currentTarget.value) as PageSize)}
-              >
-                <For each={pageSizes}>{(size) => <option value={size}>{size}</option>}</For>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">Ordem</span>
-              <select
-                class="input"
-                value={order()}
-                onChange={(event) => props.onOrder(event.currentTarget.value as SessionOrder)}
-              >
-                <For each={props.summary.allowedOrders}>
-                  {(allowed) => <option value={allowed}>{sessionOrderLabels[allowed]}</option>}
-                </For>
-              </select>
-            </label>
-          </div>
-        </Show>
-        <Show when={!startsWholeCollection() && pages() > 1}>
-          <nav class="pagination" aria-label="Páginas">
-            <button
-              type="button"
-              class="btn"
-              disabled={props.page <= 1}
-              onClick={() => props.onPage(props.page - 1)}
-            >
-              Anterior
-            </button>
-            <span aria-live="polite">
-              Página {props.page} de {pages()}
-            </span>
-            <button
-              type="button"
-              class="btn"
-              disabled={props.page >= pages()}
-              onClick={() => props.onPage(props.page + 1)}
-            >
-              Próxima
-            </button>
-          </nav>
-        </Show>
-        <fieldset class="radio-row">
-          <legend>Modo</legend>
-          <For each={feedbackModes}>
-            {(mode) => (
-              <label title={modeHint[mode]}>
+        </div>
+        <form
+          class="result-settings"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canStart() || continuing()) void start();
+          }}
+        >
+          <Show when={onlyCollection()}>
+            <fieldset class="radio-row">
+              <legend>Questões</legend>
+              <label>
                 <input
                   type="radio"
-                  name="feedback-mode"
-                  checked={props.mode === mode}
-                  onChange={() => props.onMode(mode)}
+                  name="collection-scope"
+                  checked={wholeCollection()}
+                  onChange={() => setWholeCollection(true)}
                 />
-                {modeLabel[mode]}
+                Todas as questões do caderno
               </label>
-            )}
-          </For>
-        </fieldset>
-        <Show when={blockedReason()}>{(reason) => <p class="result-note">{reason()}</p>}</Show>
-        <Show when={startError()}>{(message) => <InlineError>{message()}</InlineError>}</Show>
-        <div class="result-actions">
-          <button type="submit" class="btn btn-primary" disabled={!canStart() && !continuing()}>
-            {continuing() ? "Continuar" : "Resolver estas"}
-          </button>
-        </div>
-      </form>
-    </section>
+              <label>
+                <input
+                  type="radio"
+                  name="collection-scope"
+                  checked={!wholeCollection()}
+                  onChange={() => setWholeCollection(false)}
+                />
+                Escolher uma página
+              </label>
+            </fieldset>
+          </Show>
+          <Show when={!startsWholeCollection() && available() > 0}>
+            <div class="form-row">
+              <label class="field">
+                <span class="field-label">Ordem</span>
+                <select
+                  class="input"
+                  value={order()}
+                  onChange={(event) => props.onOrder(event.currentTarget.value as SessionOrder)}
+                >
+                  <For each={props.summary.allowedOrders}>
+                    {(allowed) => <option value={allowed}>{sessionOrderLabels[allowed]}</option>}
+                  </For>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Por página</span>
+                <select
+                  class="input"
+                  value={props.perPage}
+                  onChange={(event) =>
+                    props.onPerPage(Number(event.currentTarget.value) as PageSize)
+                  }
+                >
+                  <For each={pageSizes}>{(size) => <option value={size}>{size}</option>}</For>
+                </select>
+              </label>
+            </div>
+          </Show>
+          <fieldset class="radio-row">
+            <legend>Modo</legend>
+            <For each={feedbackModes}>
+              {(mode) => (
+                <label title={modeHint[mode]}>
+                  <input
+                    type="radio"
+                    name="feedback-mode"
+                    checked={props.mode === mode}
+                    onChange={() => props.onMode(mode)}
+                  />
+                  {modeLabel[mode]}
+                </label>
+              )}
+            </For>
+          </fieldset>
+          <Show when={blockedReason()}>{(reason) => <p class="result-note">{reason()}</p>}</Show>
+          <Show when={startError()}>{(message) => <InlineError>{message()}</InlineError>}</Show>
+          <div class="result-actions">
+            <button type="submit" class="btn btn-primary" disabled={!canStart() && !continuing()}>
+              {continuing() ? "Continuar" : "Filtrar"}
+            </button>
+          </div>
+        </form>
+      </section>
+      <Show when={!startsWholeCollection()}>
+        <Pagination page={props.page} pages={pages()} onPage={props.onPage} />
+      </Show>
+    </>
   );
 }

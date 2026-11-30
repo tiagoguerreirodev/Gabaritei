@@ -64,20 +64,38 @@ describe("ResultPanel", () => {
     expect(screen.queryByText("Direito")).not.toBeInTheDocument();
   });
 
-  it("asks_for_the_page_size_and_moves_between_pages", async () => {
+  it("asks_for_the_page_size", async () => {
     backend();
     renderPanel({ page: 2 });
     await userEvent.selectOptions(screen.getByLabelText("Por página"), "10");
     expect(onPerPage).toHaveBeenCalledWith(10);
-    await userEvent.click(screen.getByRole("button", { name: "Próxima" }));
-    expect(onPage).toHaveBeenCalledWith(3);
-    expect(screen.getByText("Página 2 de 7")).toBeInTheDocument();
   });
 
-  it("mentions_questions_held_by_open_attempts", () => {
+  it("shows_no_breakdown_and_no_note_about_open_attempts", () => {
     backend();
     renderPanel({ summary: { ...summary, inOpenAttempt: 3 } });
-    expect(screen.getByText("3 em tentativa aberta ficam de fora.")).toBeInTheDocument();
+    expect(screen.queryByText(/em tentativa aberta ficam de fora/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Por área e status" })).not.toBeInTheDocument();
+  });
+
+  it("moves_between_pages_from_the_pagination", async () => {
+    backend();
+    renderPanel({ page: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Próximo" }));
+    expect(onPage).toHaveBeenCalledWith(3);
+    expect(screen.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("hides_the_pagination_when_everything_fits_on_one_page", () => {
+    backend();
+    renderPanel({ summary: { ...summary, pagesBySize: [{ perPage: 20, pages: 1 }] } });
+    expect(screen.queryByRole("navigation", { name: "Paginação" })).not.toBeInTheDocument();
+  });
+
+  it("hides_the_pagination_for_a_whole_caderno", () => {
+    backend();
+    renderPanel({ filter: { ...emptyFilter, collectionId: "c-1" } });
+    expect(screen.queryByRole("navigation", { name: "Paginação" })).not.toBeInTheDocument();
   });
 
   it("offers_only_the_allowed_orders", () => {
@@ -92,7 +110,7 @@ describe("ResultPanel", () => {
   it("starts_a_filter_session_with_the_current_page_and_order", async () => {
     const started = backend();
     renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "Resolver estas" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Filtrar" }));
     await waitFor(() => expect(started).toHaveLength(1));
     expect(started[0]).toEqual({
       source: {
@@ -109,7 +127,7 @@ describe("ResultPanel", () => {
   it("starts_the_whole_caderno_as_a_collection_attempt", async () => {
     const started = backend();
     renderPanel({ filter: { ...emptyFilter, collectionId: "c-1" } });
-    await userEvent.click(await screen.findByRole("button", { name: "Resolver estas" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Filtrar" }));
     await waitFor(() => expect(started).toHaveLength(1));
     expect(started[0]).toEqual({
       source: { kind: "collection", collectionId: "c-1" },
@@ -128,14 +146,14 @@ describe("ResultPanel", () => {
   it("disables_start_when_nothing_is_available", () => {
     backend();
     renderPanel({ summary: { ...summary, matching: 3, inOpenAttempt: 3 } });
-    expect(screen.getByRole("button", { name: "Resolver estas" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Filtrar" })).toBeDisabled();
     expect(screen.getByText("Todas estas questões estão em uma tentativa aberta.")).toBeVisible();
   });
 
   it("shows_a_start_error_inline", async () => {
     backend({ startError: "Falhou ao começar." });
     renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "Resolver estas" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Filtrar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Falhou ao começar.");
   });
 });

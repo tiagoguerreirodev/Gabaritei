@@ -85,6 +85,28 @@ describe("Banco", () => {
     expect(window.location.hash).toBe(written);
   });
 
+  it("keeps_the_page_in_the_url_and_returns_to_page_1_when_the_page_size_changes", async () => {
+    window.location.hash = "#/?pagina=3&semente=42";
+    backend();
+    renderBank();
+    const pagination = await screen.findByRole("navigation", { name: "Paginação" });
+    expect(pagination).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3" })).toHaveAttribute("aria-current", "page");
+    await userEvent.selectOptions(screen.getByLabelText("Por página"), "10");
+    await waitFor(() => expect(window.location.hash).not.toMatch(/[?&]pagina=/));
+    expect(window.location.hash).toContain("porpagina=10");
+  });
+
+  it("returns_to_page_1_when_a_filter_changes", async () => {
+    window.location.hash = "#/?pagina=3&semente=42";
+    backend();
+    renderBank();
+    await screen.findByText("140 questões");
+    await userEvent.click(screen.getByRole("button", { name: /^Erradas/ }));
+    await waitFor(() => expect(window.location.hash).toContain("status=wrong"));
+    expect(window.location.hash).not.toMatch(/[?&]pagina=/);
+  });
+
   it("a_preset_sets_filters_and_order", async () => {
     const filters = backend();
     renderBank();

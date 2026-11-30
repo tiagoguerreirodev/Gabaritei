@@ -1402,9 +1402,10 @@ a {
   margin-left: 1rem;
 }
 
-/* ---- Result panel: counts only, then the session settings ---- */
+/* ---- Result panel: the total, then the session settings ---- */
 .result-panel {
   display: grid;
+  align-content: start;
   gap: var(--space-5);
 }
 .result-count {
@@ -1466,6 +1467,27 @@ a {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
+}
+/* Full width under the filter bar: settings on one line, the button at the end */
+.bank-layout .result-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-6);
+}
+.bank-layout .result-settings .form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.bank-layout .result-settings .field:has(input[type="number"]) {
+  width: 7rem;
+}
+.bank-layout .result-settings .field .input {
+  width: 100%;
+}
+.bank-layout .result-actions {
+  margin-left: auto;
 }
 
 /* ---- Histórico: open attempts, then finished ones ---- */
@@ -2124,5 +2146,76 @@ kbd {
   }
   .skeleton-line {
     border: 1px solid CanvasText;
+  }
+}
+
+/* ---- Pagination: Anterior · page numbers · Próximo, centered under a result list ---- */
+.pagination {
+  display: flex;
+  justify-content: center;
+}
+.pagination-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pagination-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.pagination-link:hover {
+  background: var(--surface);
+}
+.pagination-link[aria-current="page"] {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  cursor: default;
+}
+.pagination-link:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.pagination-link:disabled:hover {
+  background: none;
+}
+.pagination-step {
+  padding: 0 var(--space-3);
+}
+.pagination-step .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.pagination-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+@media (forced-colors: active) {
+  .pagination-link[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

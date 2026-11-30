@@ -30,7 +30,7 @@ export default function AgentsSection(props: {
   };
 
   return (
-    <section class="card" aria-labelledby="agents-title">
+    <section class="card card-wide" aria-labelledby="agents-title">
       <h2 id="agents-title">Agentes</h2>
       <p class="muted">
         O Gabaritei usa os programas <code>claude</code> e <code>codex</code> já instalados e com

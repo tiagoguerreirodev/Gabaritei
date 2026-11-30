@@ -16,7 +16,7 @@ import { todayAction } from "./home/todayAction";
 
 /**
  * Início, the day's dashboard: the first-use checklist until it's complete, one main action, a compact strip of numbers, then the
- * other open attempts, what waits for the user and achievement per area.
+ * waiting items, achievement per area and the other open attempts.
  */
 export default function Home() {
   const [status] = createResource(() => api.legacyImportStatus());

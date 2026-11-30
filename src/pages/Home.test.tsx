@@ -109,6 +109,20 @@ describe("Início", () => {
     ).toHaveTextContent("2");
   });
 
+  it("orders the sections: waiting, achievement per area, other open attempts", async () => {
+    const older = { ...openAttempt, id: "att-5", title: "Caderno antigo" };
+    backend({ ...summary, activeAttempts: [...summary.activeAttempts, older] });
+    renderHome();
+
+    await screen.findByRole("region", { name: "Outras tentativas em andamento" });
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.slice(-3)).toEqual([
+      "Aguardando você",
+      "Aproveitamento por área",
+      "Outras tentativas em andamento",
+    ]);
+  });
+
   it("puts resuming the newest open attempt first and lists the others below", async () => {
     const older = { ...openAttempt, id: "att-5", title: "Caderno antigo" };
     backend({ ...summary, activeAttempts: [...summary.activeAttempts, older] });

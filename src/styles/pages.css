@@ -86,5 +86,5 @@
   margin: 0;
 }
 .history-head .form-row {
-  min-width: 26rem;
+  min-width: min(26rem, 100%);
 }

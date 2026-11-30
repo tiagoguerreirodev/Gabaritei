@@ -86,22 +86,13 @@ export const menuIcons: Record<string, () => JSX.Element> = {
   "/configuracoes": SettingsIcon,
 };
 
-/** Scissors: discards an option (18px, smaller than the nav icons). */
+/** Scissors: discards an option (the option row's CSS sizes it to 18px). */
 export const ScissorsIcon = () => (
-  <svg
-    class="icon"
-    viewBox="0 0 24 24"
-    width="18"
-    height="18"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.75"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
+  <Icon>
     <circle cx="6" cy="6" r="3" />
     <circle cx="6" cy="18" r="3" />
-    <path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" />
-  </svg>
+    <line x1="20" y1="4" x2="8.12" y2="15.88" />
+    <line x1="14.47" y1="14.48" x2="20" y2="20" />
+    <line x1="8.12" y1="8.12" x2="12" y2="12" />
+  </Icon>
 );

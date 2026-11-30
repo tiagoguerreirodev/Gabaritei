@@ -540,9 +540,9 @@ describe("Resolver", () => {
     await user.keyboard("{Enter}");
     expect(answers()).toHaveLength(0);
     expect(option("C")).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Eliminar alternativa D" }));
+    await user.click(screen.getByRole("button", { name: "Descartar alternativa D" }));
     await user.keyboard("{Enter}");
-    await screen.findByRole("button", { name: "Eliminar alternativa D" });
+    await screen.findByRole("button", { name: "Descartar alternativa D" });
     expect(answers()).toHaveLength(0);
     // Enter on the Finalizar button opens its dialog instead of answering.
     await user.click(option("C"));

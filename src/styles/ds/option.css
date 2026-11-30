@@ -67,3 +67,47 @@
   color: var(--muted);
   text-decoration: line-through;
 }
+/* An option row: the scissors button, centred on the left, then the option. */
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.option-row > .option {
+  flex: 1;
+  min-width: 0;
+}
+.option-eliminate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.option-row:hover .option-eliminate,
+.option-row:focus-within .option-eliminate {
+  opacity: 1;
+}
+.option-eliminate:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.option-eliminate[aria-pressed="true"] {
+  color: var(--danger);
+}
+@media (hover: none) {
+  .option-eliminate {
+    opacity: 1;
+  }
+}
+.options.is-answered .option-eliminate {
+  visibility: hidden;
+}

@@ -185,7 +185,8 @@ export default function QuestionCard(props: {
                     classList={{
                       bubble: true,
                       "is-filled": selected(),
-                      "is-correct": isKey(),
+                      // The key the user did not pick stays an unfilled `is-key` ring.
+                      "is-correct": isKey() && selected(),
                       "is-wrong": isWrong(),
                       "is-key": isKey() && !selected(),
                       // Confirmed right answer: the bubble fills with a small pop.

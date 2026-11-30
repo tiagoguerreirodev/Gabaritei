@@ -41,13 +41,13 @@ export default function ScoreSummary(props: { attemptId: string; score: Score })
         </li>
         <li class="recap-wrong">
           <span class="recap-glyph" aria-hidden="true">
-            ✕
+            ✗
           </span>
           {props.score.wrong} {outcomeLabel("wrong", props.score.wrong)}
         </li>
         <li class="recap-blank">
           <span class="recap-glyph" aria-hidden="true">
-            ○
+            —
           </span>
           {props.score.blank} {outcomeLabel("blank", props.score.blank)}
         </li>

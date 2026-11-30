@@ -259,6 +259,18 @@ describe("Resolver", () => {
     expect(option("C")).toBeDisabled();
   });
 
+  it("draws the missed key as an unfilled ring and the wrong choice as a filled one", async () => {
+    const { user } = await open("study");
+    await user.click(option("A"));
+    await user.click(screen.getByRole("button", { name: /Confirmar resposta/ }));
+    await screen.findByRole("region", { name: "Gabarito e explicação" });
+
+    const bubbleClasses = (letter: string) =>
+      Array.from(option(letter).querySelector(".bubble")!.classList).sort();
+    expect(bubbleClasses("A")).toEqual(["bubble", "is-filled", "is-wrong"]);
+    expect(bubbleClasses("B")).toEqual(["bubble", "is-key"]);
+  });
+
   it("keeps the next Estudo question hidden after revealing the previous answer", async () => {
     const { user } = await open("study");
     await user.click(option("A"));

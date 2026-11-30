@@ -766,14 +766,6 @@ a {
 .option-eliminate[aria-pressed="true"] {
   color: var(--danger);
 }
-@media (hover: none) {
-  .option-eliminate {
-    opacity: 1;
-  }
-}
-.options.is-answered .option-eliminate {
-  visibility: hidden;
-}
 
 /* ---- Sheet: the question as a printed answer-sheet page, not a boxed card ---- */
 .solve-layout {

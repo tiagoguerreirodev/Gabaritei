@@ -19,4 +19,13 @@ describe("Windows NSIS template", () => {
     const config = JSON.parse(read("../src-tauri/tauri.conf.json"));
     expect(config.bundle.windows.nsis.template).toBe("windows/installer.nsi");
   });
+
+  it("never deletes the app-data folders on uninstall", () => {
+    const code = template
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith(";"))
+      .join("\n");
+    expect(code).not.toMatch(/RmDir\s+\/r\s+"\$(LOCAL)?APPDATA/i);
+    expect(code).not.toMatch(/DeleteAppData|ConfirmShow|ConfirmLeave|deleteAppData/);
+  });
 });

@@ -1,10 +1,14 @@
 # Probe the real Pi CLI (gabaritei#94). Uses a scratch agent dir, never ~/.pi.
-# Usage: scripts/pi-probe.ps1 [-Pi pi] [-AgentDir <dir>]
+# Usage: scripts/pi-probe.ps1 [-Pi pi] [-AgentDir <dir>] [-Model <id>]
+# Env: GABARITEI_PI_PROBE_DIR   scratch agent dir to reuse (default: a new temp dir)
+#      GABARITEI_PI_PROBE_MODEL model id (default gpt-6.2-sol, the plan's default; pick one
+#                               from the --list-models output below if it is not listed)
+# Redaction: string fields (text, delta, ...) and flat tool-call arguments/args objects.
 # First run: log in once with the printed command (needs a terminal), then run again.
 param(
   [string]$Pi = "pi",
   [string]$AgentDir = $env:GABARITEI_PI_PROBE_DIR,
-  [string]$Model = $(if ($env:GABARITEI_PI_PROBE_MODEL) { $env:GABARITEI_PI_PROBE_MODEL } else { "gpt-5" })
+  [string]$Model = $(if ($env:GABARITEI_PI_PROBE_MODEL) { $env:GABARITEI_PI_PROBE_MODEL } else { "gpt-6.2-sol" })
 )
 $ErrorActionPreference = "Stop"
 
@@ -38,12 +42,18 @@ $SchemaArg = $Schema.Replace('"', '\"')
 $StderrFile = Join-Path $Work "stderr.txt"
 
 Write-Output "== one tiny run (model text redacted)"
-$Pattern = '("(text|delta|content|thinking|errorMessage|finalError|error)":)"([^"\\]|\\.)*"'
+$Pattern = '("(text|delta|content|thinking|partialJson|errorMessage|finalError|error)":)"([^"\\]|\\.)*"'
+# Windows PowerShell 5.1 turns each redirected native stderr line into an ErrorRecord, which
+# "Stop" would make fatal (Pi prints a loader warning on stderr every run).
+$ErrorActionPreference = "Continue"
 'Call json_output with {"ok": true}.' |
   & $Pi --mode json --no-session --no-context-files --provider openai-codex --model $Model `
     --thinking low --tools "read,grep,find,ls" --json-schema $SchemaArg `
     --json-output (Join-Path $Work "out.json") 2> $StderrFile |
-  ForEach-Object { [regex]::Replace($_, $Pattern, '$1"<redacted>"') }
+  ForEach-Object {
+    $Line = [regex]::Replace($_, $Pattern, '$1"<redacted>"')
+    [regex]::Replace($Line, '("(arguments|args)":)\{[^{}]*\}', '$1"<redacted>"')
+  }
 Write-Output "pi exited with $LASTEXITCODE"
 
 Write-Output "== stderr line count: $((Get-Content $StderrFile | Measure-Object -Line).Lines)"

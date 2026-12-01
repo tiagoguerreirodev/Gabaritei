@@ -125,9 +125,8 @@ describe("CollectionMenu", () => {
     board: null,
     questions: 30,
     createdAt: "2026-11-11T00:00:00.000Z",
-    lastFinishedAt: null,
-    lastAchievement: null,
-    activeAttemptId: null,
+    answered: 0,
+    achievement: null,
   });
   const backend = () =>
     mockIPC((command) => {

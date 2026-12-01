@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { api } from "../../api";
 import type { FeedbackMode } from "../../bindings/FeedbackMode";
 import type { PageSize } from "../../bindings/PageSize";
@@ -43,17 +43,10 @@ export default function ResultPanel(props: {
     return props.order && allowed.includes(props.order) ? props.order : allowed[0];
   };
 
-  const [openAttemptId] = createResource(
-    () => (startsWholeCollection() ? props.filter.collectionId : null),
-    async (id) => (await api.collection(id)).attempts.find((a) => a.finishedAt === null)?.id,
-  );
-
   const pages = () =>
     props.summary.pagesBySize.find((entry) => entry.perPage === props.perPage)?.pages ?? 0;
   const pageValid = () => props.page >= 1 && props.page <= pages();
-  const continuing = () => (startsWholeCollection() ? openAttemptId() : undefined);
   const blockedReason = () => {
-    if (continuing()) return undefined;
     if (props.summary.matching === 0) return "Nenhuma questão com estes filtros.";
     if (available() === 0) return "Todas estas questões estão em uma tentativa aberta.";
     return undefined;
@@ -77,8 +70,6 @@ export default function ResultPanel(props: {
 
   const start = async () => {
     setStartError(undefined);
-    const existing = continuing();
-    if (existing) return openAttempt(existing);
     const chosen = source();
     if (!chosen) return;
     setBusy(true);
@@ -104,7 +95,7 @@ export default function ResultPanel(props: {
           class="result-settings"
           onSubmit={(event) => {
             event.preventDefault();
-            if (canStart() || continuing()) void start();
+            if (canStart()) void start();
           }}
         >
           <Show when={onlyCollection()}>
@@ -177,8 +168,8 @@ export default function ResultPanel(props: {
           <Show when={blockedReason()}>{(reason) => <p class="result-note">{reason()}</p>}</Show>
           <Show when={startError()}>{(message) => <InlineError>{message()}</InlineError>}</Show>
           <div class="result-actions">
-            <button type="submit" class="btn btn-primary" disabled={!canStart() && !continuing()}>
-              {continuing() ? "Continuar" : "Filtrar"}
+            <button type="submit" class="btn btn-primary" disabled={!canStart()}>
+              Filtrar
             </button>
           </div>
         </form>

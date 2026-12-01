@@ -11,9 +11,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::attempts::{ANSWERED_RESPONSE_SQL, FeedbackMode, Score, SourceKind, outcome};
+use crate::attempts::{Score, outcome};
 use crate::error::{AppError, AppResult};
-use crate::ids::{AttemptId, CollectionId};
+use crate::ids::CollectionId;
 use crate::metrics::{self, AreaStats};
 
 /// Default and maximum page sizes for the collections list.
@@ -162,13 +162,12 @@ pub struct CollectionSummary {
     pub board: Option<String>,
     pub questions: u32,
     pub created_at: String,
-    /// When the latest attempt finished, if any.
-    pub last_finished_at: Option<String>,
-    /// *Aproveitamento* of that attempt under the current keys; `None` when nothing in it
-    /// counts or no attempt finished.
-    pub last_achievement: Option<f64>,
-    /// The attempt in progress, if any (at most one per collection).
-    pub active_attempt_id: Option<AttemptId>,
+    /// Questions of the collection with at least one answer.
+    pub answered: u32,
+    /// *Aproveitamento* over the latest answer of each question under the current keys.
+    /// Never-answered questions count as blank and annulled ones leave the score; `None` when
+    /// nothing counts.
+    pub achievement: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -186,18 +185,13 @@ pub struct CollectionPage {
 }
 
 fn all_collections(conn: &Connection) -> AppResult<Vec<CollectionSummary>> {
-    let mut last_scores = last_finished_scores(conn)?;
+    let mut progress = answer_progress(conn)?;
     let mut stmt = conn.prepare(
         "SELECT c.id, c.title, c.kind, c.contest, c.board, c.created_at,
-                (SELECT COUNT(*) FROM collection_items ci WHERE ci.collection_id = c.id),
-                (SELECT MAX(a.finished_at) FROM attempts a
-                  WHERE a.source_kind = ?1 AND a.source_ref = c.id),
-                (SELECT a.id FROM attempts a
-                  WHERE a.source_kind = ?1 AND a.source_ref = c.id
-                    AND a.finished_at IS NULL)
+                (SELECT COUNT(*) FROM collection_items ci WHERE ci.collection_id = c.id)
          FROM collections c",
     )?;
-    let rows = stmt.query_map([SourceKind::Collection], |r| {
+    let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, CollectionId>(0)?,
             r.get::<_, String>(1)?,
@@ -206,23 +200,11 @@ fn all_collections(conn: &Connection) -> AppResult<Vec<CollectionSummary>> {
             r.get::<_, Option<String>>(4)?,
             r.get::<_, String>(5)?,
             r.get::<_, u32>(6)?,
-            r.get::<_, Option<String>>(7)?,
-            r.get::<_, Option<AttemptId>>(8)?,
         ))
     })?;
     rows.map(|row| {
-        let (
-            id,
-            title,
-            kind,
-            contest,
-            board,
-            created_at,
-            questions,
-            last_finished_at,
-            active_attempt_id,
-        ) = row?;
-        let last_achievement = last_scores.remove(&id).and_then(|score| score.achievement);
+        let (id, title, kind, contest, board, created_at, questions) = row?;
+        let CollectionProgress { answered, score } = progress.remove(&id).unwrap_or_default();
         Ok(CollectionSummary {
             id,
             title,
@@ -231,40 +213,42 @@ fn all_collections(conn: &Connection) -> AppResult<Vec<CollectionSummary>> {
             board,
             questions,
             created_at,
-            last_finished_at,
-            last_achievement,
-            active_attempt_id,
+            answered,
+            achievement: score.achievement,
         })
     })
     .collect()
 }
 
-/// The score of each collection's latest finished attempt, derived from current question
-/// state so key corrections and annulments apply. One query for every collection.
-fn last_finished_scores(conn: &Connection) -> AppResult<HashMap<CollectionId, Score>> {
+#[derive(Default)]
+struct CollectionProgress {
+    answered: u32,
+    score: Score,
+}
+
+/// Answered count and score of each collection from the latest answer of each of its questions,
+/// derived from current question state so key corrections and annulments apply. One query for
+/// every collection.
+fn answer_progress(conn: &Connection) -> AppResult<HashMap<CollectionId, CollectionProgress>> {
     let mut stmt = conn.prepare(
-        "WITH latest AS (
-             SELECT a.id, a.source_ref,
-                    ROW_NUMBER() OVER (
-                        PARTITION BY a.source_ref ORDER BY a.finished_at DESC, a.id DESC) AS rn
-             FROM attempts a
-             WHERE a.source_kind = ?1 AND a.finished_at IS NOT NULL)
-         SELECT l.source_ref, r.choice, q.answer_id, q.annulled
-         FROM latest l
-         JOIN responses r ON r.attempt_id = l.id
-         JOIN questions q ON q.id = r.question_id
-         WHERE l.rn = 1",
+        "SELECT ci.collection_id, q.answer_id, q.annulled,
+                (SELECT a.choice FROM answers a WHERE a.question_id = q.id
+                  ORDER BY a.answered_at DESC, a.id DESC LIMIT 1)
+         FROM collection_items ci JOIN questions q ON q.id = ci.question_id",
     )?;
-    let mut rows = stmt.query([SourceKind::Collection])?;
-    let mut scores = HashMap::<CollectionId, Score>::new();
+    let mut rows = stmt.query([])?;
+    let mut progress = HashMap::<CollectionId, CollectionProgress>::new();
     while let Some(row) = rows.next()? {
-        let choice: Option<String> = row.get(1)?;
-        let answer_id: String = row.get(2)?;
-        let annulled: bool = row.get(3)?;
-        let outcome = outcome(choice.as_deref(), &answer_id, annulled.into());
-        scores.entry(row.get(0)?).or_default().record(outcome);
+        let answer_id: String = row.get(1)?;
+        let annulled: bool = row.get(2)?;
+        let choice: Option<String> = row.get(3)?;
+        let entry = progress.entry(row.get(0)?).or_default();
+        entry.answered += u32::from(choice.is_some());
+        entry
+            .score
+            .record(outcome(choice.as_deref(), &answer_id, annulled.into()));
     }
-    Ok(scores)
+    Ok(progress)
 }
 
 /// One page of collections matching the query, ordered by contest and then title.
@@ -312,19 +296,6 @@ pub fn collections(conn: &Connection, query: &CollectionQuery) -> AppResult<Coll
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct AttemptListItem {
-    pub id: AttemptId,
-    pub feedback_mode: FeedbackMode,
-    pub started_at: String,
-    pub finished_at: Option<String>,
-    /// Questions answered so far.
-    pub answered: u32,
-    pub total: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct CollectionDetail {
     pub id: CollectionId,
     pub title: String,
@@ -333,11 +304,9 @@ pub struct CollectionDetail {
     pub board: Option<String>,
     pub questions: u32,
     pub created_at: String,
-    /// Newest first.
-    pub attempts: Vec<AttemptListItem>,
 }
 
-/// One collection with its attempts.
+/// One collection.
 pub fn collection(conn: &Connection, id: &CollectionId) -> AppResult<CollectionDetail> {
     let row = conn
         .query_row(
@@ -360,39 +329,6 @@ pub fn collection(conn: &Connection, id: &CollectionId) -> AppResult<CollectionD
     let Some((title, kind, contest, board, created_at, questions)) = row else {
         return Err(AppError::Invalid("Caderno não encontrado.".into()));
     };
-    let sql = format!(
-        "SELECT a.id, a.feedback_mode, a.started_at, a.finished_at,
-                (SELECT COUNT(*) FROM responses r WHERE r.attempt_id = a.id
-                   AND {ANSWERED_RESPONSE_SQL}),
-                (SELECT COUNT(*) FROM responses r WHERE r.attempt_id = a.id)
-         FROM attempts a
-         WHERE a.source_kind = ?1 AND a.source_ref = ?2
-         ORDER BY a.started_at DESC, a.id DESC",
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let attempts = stmt
-        .query_map(params![SourceKind::Collection, id], |r| {
-            Ok((
-                r.get::<_, AttemptId>(0)?,
-                r.get::<_, FeedbackMode>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, Option<String>>(3)?,
-                r.get::<_, u32>(4)?,
-                r.get::<_, u32>(5)?,
-            ))
-        })?
-        .map(|row| {
-            let (id, feedback_mode, started_at, finished_at, answered, total) = row?;
-            Ok(AttemptListItem {
-                id,
-                feedback_mode,
-                started_at,
-                finished_at,
-                answered,
-                total,
-            })
-        })
-        .collect::<AppResult<Vec<_>>>()?;
     Ok(CollectionDetail {
         id: id.to_owned(),
         title,
@@ -401,7 +337,6 @@ pub fn collection(conn: &Connection, id: &CollectionId) -> AppResult<CollectionD
         board,
         questions,
         created_at,
-        attempts,
     })
 }
 
@@ -643,16 +578,6 @@ mod tests {
     }
 
     #[test]
-    fn collections_report_when_no_attempt_is_in_progress() {
-        let db = sample_collections();
-        let page = db
-            .with(|c| collections(c, &CollectionQuery::default()))
-            .unwrap();
-        let summary = page.items.iter().find(|c| c.id.as_str() == "c1").unwrap();
-        assert_eq!(summary.active_attempt_id, None);
-    }
-
-    #[test]
     fn search_matches_normalized_titles() {
         let db = sample_collections();
         let query = |search: &str| CollectionQuery {
@@ -788,100 +713,61 @@ mod tests {
         assert_eq!(huge.page_size, MAX_PAGE_SIZE);
     }
 
-    #[test]
-    fn collection_detail_lists_attempts_newest_first() {
-        let db = sample_collections();
+    /// Stores an answer; `choice` is the stored key's option id or any other id for a wrong one.
+    fn answer(db: &Database, id: &str, question: &QuestionId, right: bool, at: &str) {
         db.with(|c| {
+            let key: String = c.query_row(
+                "SELECT answer_id FROM questions WHERE id = ?1",
+                [question],
+                |r| r.get(0),
+            )?;
+            let choice = if right { key.as_str() } else { "wrong" };
             c.execute(
-                "INSERT INTO attempts (id, source_kind, source_ref, feedback_mode, started_at, finished_at)
-                 VALUES ('a1', ?1, 'c1', ?2, '2026-11-01T10:00:00.000Z', '2026-11-01T11:00:00.000Z'),
-                        ('a2', ?1, 'c1', ?3, '2026-11-02T10:00:00.000Z', NULL),
-                        ('a3', ?1, 'c2', ?3, '2026-11-03T10:00:00.000Z', NULL)",
-                params![SourceKind::Collection, FeedbackMode::Exam, FeedbackMode::Study],
+                "INSERT INTO answers (id, question_id, choice, answered_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![id, question, choice, at],
             )?;
             Ok(())
         })
         .unwrap();
-
-        let detail = db
-            .with(|c| collection(c, &CollectionId::from("c1")))
-            .unwrap();
-        assert_eq!(detail.questions, 2);
-        assert_eq!(detail.contest.as_deref(), Some("ALEPA"));
-        let attempts: Vec<(&str, FeedbackMode, bool)> = detail
-            .attempts
-            .iter()
-            .map(|a| (a.id.as_str(), a.feedback_mode, a.finished_at.is_some()))
-            .collect();
-        assert_eq!(
-            attempts,
-            [
-                ("a2", FeedbackMode::Study, false),
-                ("a1", FeedbackMode::Exam, true)
-            ]
-        );
-
-        let page = db
-            .with(|c| collections(c, &CollectionQuery::default()))
-            .unwrap();
-        let c1 = page.items.iter().find(|c| c.id.as_str() == "c1").unwrap();
-        assert_eq!(c1.active_attempt_id, Some(AttemptId::from("a2")));
-        assert_eq!(
-            c1.last_finished_at.as_deref(),
-            Some("2026-11-01T11:00:00.000Z")
-        );
     }
 
-    fn last_achievement(db: &Database, collection: &str) -> Option<f64> {
+    fn card(db: &Database, collection: &str) -> (u32, Option<f64>) {
         let page = db
             .with(|c| collections(c, &CollectionQuery::default()))
             .unwrap();
         let item = page.items.iter().find(|c| c.id.as_str() == collection);
-        item.unwrap().last_achievement
+        let item = item.unwrap();
+        (item.answered, item.achievement)
     }
 
     #[test]
-    fn collections_report_the_latest_finished_achievement_under_current_keys() {
-        let db = sample_collections();
-        db.with(|c| {
-            c.execute(
-                "INSERT INTO attempts (id, source_kind, source_ref, feedback_mode, started_at, finished_at)
-                 VALUES ('old', ?1, 'c1', ?2, '2026-11-01T10:00:00.000Z', '2026-11-01T11:00:00.000Z'),
-                        ('new', ?1, 'c1', ?2, '2026-11-02T10:00:00.000Z', '2026-11-02T11:00:00.000Z'),
-                        ('open', ?1, 'c1', ?2, '2026-11-03T10:00:00.000Z', NULL)",
-                params![SourceKind::Collection, FeedbackMode::Exam],
-            )?;
-            // `old` and `open` miss both questions; `new` gets q1 right and q2 wrong.
-            c.execute(
-                "INSERT INTO responses (attempt_id, position, question_id, snapshot, choice)
-                 SELECT a.id, ci.position, q.id, '{}',
-                        CASE WHEN a.id = 'new' AND ci.position = 0 THEN q.answer_id
-                             ELSE 'wrong' END
-                 FROM attempts a, collection_items ci JOIN questions q ON q.id = ci.question_id
-                 WHERE ci.collection_id = 'c1'",
-                [],
-            )?;
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(last_achievement(&db, "c1"), Some(0.5));
-        assert_eq!(last_achievement(&db, "c2"), None, "never finished");
+    fn collection_card_scores_latest_answers() {
+        let (db, ids) = bank();
+        add_collection(&db, "c1", "Direito", None, None, &ids[..2]);
+        answer(&db, "a1", &ids[0], false, "2026-11-01T10:00:00.000Z");
+        answer(&db, "a2", &ids[0], true, "2026-11-02T10:00:00.000Z");
+        assert_eq!(card(&db, "c1"), (1, Some(0.5)), "the newer answer counts");
+    }
 
+    #[test]
+    fn collection_card_without_answers_is_zero_percent() {
+        let (db, ids) = bank();
+        add_collection(&db, "c1", "Direito", None, None, &ids[..2]);
+        assert_eq!(card(&db, "c1"), (0, Some(0.0)));
+    }
+
+    #[test]
+    fn collection_card_rescoring_follows_annulment() {
+        let (db, ids) = bank();
+        add_collection(&db, "c1", "Direito", None, None, &ids[..2]);
+        answer(&db, "a1", &ids[0], true, "2026-11-01T10:00:00.000Z");
         db.with(|c| {
-            c.execute(
-                "UPDATE questions SET annulled = 1
-                 WHERE id = (SELECT question_id FROM collection_items
-                             WHERE collection_id = 'c1' AND position = 1)",
-                [],
-            )?;
+            c.execute("UPDATE questions SET annulled = 1 WHERE id = ?1", [&ids[1]])?;
             Ok(())
         })
         .unwrap();
-        assert_eq!(
-            last_achievement(&db, "c1"),
-            Some(1.0),
-            "annulment re-scores"
-        );
+        assert_eq!(card(&db, "c1"), (1, Some(1.0)));
     }
 
     /// Times the Banco queries on the real legacy bank. Run with

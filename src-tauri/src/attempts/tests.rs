@@ -367,10 +367,6 @@ fn abandoning_leaves_no_history() {
         })
         .unwrap();
     assert_eq!((attempts, responses), (0, 0));
-    let detail = db
-        .with(|c| crate::bank::catalog::collection(c, &"c1".into()))
-        .unwrap();
-    assert!(detail.attempts.is_empty());
     assert_eq!(
         db.with(|c| load(c, &view.id)).unwrap_err().to_string(),
         "Tentativa não encontrada."
@@ -878,12 +874,7 @@ fn progress_counts_use_the_saved_choice() {
                 params![choice, answered_at, view.id],
             )?;
             let active = active(conn)?;
-            let collection = crate::bank::catalog::collection(conn, &CollectionId::from("c1"))?;
             assert_eq!(active[0].answered, expected, "resume list");
-            assert_eq!(
-                collection.attempts[0].answered, expected,
-                "collection detail"
-            );
             Ok(())
         })
         .unwrap();

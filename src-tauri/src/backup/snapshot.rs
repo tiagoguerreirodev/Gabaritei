@@ -468,3 +468,30 @@ pub fn ensure_replaceable(conn: &Connection, staged: &Staged) -> AppResult<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paths::AppPaths;
+
+    #[test]
+    fn backups_leave_the_pi_agent_dir_out() {
+        let data = tempfile::tempdir().unwrap();
+        let paths = AppPaths::new(data.path());
+        fs::create_dir_all(paths.pi_agent_dir()).unwrap();
+        fs::write(paths.pi_agent_dir().join("auth.json"), "{}").unwrap();
+        let database = Database::open_in_memory().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+
+        let manifest = write(
+            &database,
+            &paths.images_dir(),
+            dest.path(),
+            "2026-12-01T00:00:00Z",
+        )
+        .unwrap();
+
+        assert!(manifest.files.iter().all(|f| !f.path.contains("pi-agent")));
+        assert!(!dest.path().join("pi-agent").exists());
+    }
+}

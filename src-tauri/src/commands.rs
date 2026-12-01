@@ -580,9 +580,10 @@ pub fn set_remnote_token(secrets: State<'_, Secrets>, token: Option<String>) -> 
 pub fn cli_test(
     db: State<'_, Database>,
     secrets: State<'_, Secrets>,
+    paths: State<'_, AppPaths>,
     agent: Agent,
 ) -> AppResult<CliStatus> {
-    settings::test_cli(&db, &secrets, agent)
+    settings::test_cli(&db, &secrets, &paths, agent)
 }
 
 /// Checks the saved RemNote connection and lists the tools the server offers.

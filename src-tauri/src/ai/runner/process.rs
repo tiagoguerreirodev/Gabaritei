@@ -15,7 +15,7 @@ use crate::ai::{claude, codex, discovery};
 
 /// Environment variables that would make a CLI bill an API key instead of using the login the
 /// user made. The app only ever uses the logged-in CLIs (AGENTS.md rule 2).
-const SCRUBBED_ENV: &[&str] = &[
+pub(in crate::ai) const SCRUBBED_ENV: &[&str] = &[
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "OPENAI_API_KEY",
@@ -226,6 +226,9 @@ fn spawn(spec: &JobSpec, work: &Workdir) -> Result<(Child, Box<dyn Parser>), Run
             codex::plan(spec, work)?,
             Box::new(codex::CodexParser::default()),
         ),
+        Agent::Pi => {
+            return Err(RunError::Spawn("Pi does not run jobs yet".to_owned()));
+        }
     };
     let mut command = Command::new(&plan.executable);
     command

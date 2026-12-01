@@ -404,6 +404,7 @@ mod arguments {
         let plan = match spec.agent {
             Agent::Claude => claude::plan(spec, &work),
             Agent::Codex => codex::plan(spec, &work).unwrap(),
+            Agent::Pi => unreachable!("Pi has no plan yet"),
         };
         (
             plan.args

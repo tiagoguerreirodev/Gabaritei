@@ -167,6 +167,7 @@ mod codex_cli {
         let paths = CliPaths {
             claude: None,
             codex: Some(script.to_string_lossy().into_owned()),
+            pi: None,
         };
         codex::CodexSource.load(&paths)
     }
@@ -200,6 +201,7 @@ mod codex_cli {
         let paths = CliPaths {
             claude: None,
             codex: Some("/nonexistent/codex".to_owned()),
+            pi: None,
         };
         let catalog = codex::CodexSource.load(&paths);
         assert!(catalog.models.is_empty());
@@ -429,6 +431,7 @@ fn a_catalog_for_an_old_cli_path_does_not_supply_editor_choices() {
     let changed = CliPaths {
         codex: Some("/opt/new-codex".into()),
         claude: None,
+        pi: None,
     };
     let config = role(Agent::Codex, "new-model", Effort::Low);
 

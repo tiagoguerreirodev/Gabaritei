@@ -1,14 +1,18 @@
 use super::csv::cell;
 use super::*;
-use crate::attempts::SourceKind;
+use crate::attempts::{FeedbackMode, SourceKind};
 use crate::bank::catalog::CollectionKind;
 use crate::bank::question::tests::multiple;
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
-use crate::ids::{AttemptId, CollectionId};
+use crate::ids::{AnswerId, CollectionId};
 use rusqlite::params;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 const T0: &str = "2026-11-01T10:00:00.000Z";
+
+/// Zero-padded so that answer ids sort in insertion order.
+static NEXT_ANSWER: AtomicU32 = AtomicU32::new(0);
 
 type Path = (&'static str, &'static str, &'static str);
 type Spec<'a> = (&'a str, &'a [Path]);
@@ -91,58 +95,60 @@ impl Fixture {
             .unwrap();
     }
 
-    /// An attempt with `(local id, choice)` responses; each is answered at `finished_at`
-    /// unless `answered_at` says otherwise. `finished_at: None` leaves it unfinished.
-    fn attempt(
-        &self,
-        id: &str,
-        mode: FeedbackMode,
-        finished_at: Option<&str>,
-        responses: &[(&str, Option<&str>)],
-    ) {
-        self.attempt_at(
-            id,
-            mode,
-            finished_at,
-            &responses
-                .iter()
-                .map(|(q, c)| (*q, *c, finished_at.unwrap_or(T0)))
-                .collect::<Vec<_>>(),
-        );
-    }
-
-    fn attempt_at(
-        &self,
-        id: &str,
-        mode: FeedbackMode,
-        finished_at: Option<&str>,
-        responses: &[(&str, Option<&str>, &str)],
-    ) {
-        // Resolve option ids first: `option` takes the database lock itself.
-        let id = AttemptId::from(id);
-        let resolved: Vec<(QuestionId, Option<String>, Option<&str>)> = responses
-            .iter()
-            .map(|(local, choice, at)| {
-                (
-                    self.id(local),
-                    choice.map(|c| self.option(local, c)),
-                    choice.map(|_| *at),
-                )
-            })
-            .collect();
+    /// One answer to `local`, given at `at`. `choice` is `o0` for the key, `o1` for a wrong option.
+    fn answer(&self, local: &str, choice: &str, at: &str) {
+        // Resolve the option id first: `option` takes the database lock itself.
+        let question_id = self.id(local);
+        let choice = self.option(local, choice);
         self.db
             .transaction(|tx| {
                 tx.execute(
-                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at, finished_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![id, SourceKind::Collection, mode, T0, finished_at],
+                    "INSERT INTO answers (id, question_id, choice, answered_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        AnswerId::from(format!(
+                            "a{:08}",
+                            NEXT_ANSWER.fetch_add(1, Ordering::Relaxed)
+                        )),
+                        question_id,
+                        choice,
+                        at
+                    ],
                 )?;
-                for (i, (question_id, choice, answered_at)) in resolved.iter().enumerate() {
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// Every `(local id, choice)` answered at the same time.
+    fn answers(&self, at: &str, answers: &[(&str, &str)]) {
+        for (local, choice) in answers {
+            self.answer(local, choice, at);
+        }
+    }
+
+    fn answers_at(&self, answers: &[(&str, &str, &str)]) {
+        for (local, choice, at) in answers {
+            self.answer(local, choice, at);
+        }
+    }
+
+    /// An unfinished attempt holding the given questions, for the home summary's open-attempt
+    /// counts.
+    fn open_attempt(&self, id: &str, locals: &[&str]) {
+        let questions: Vec<_> = locals.iter().map(|local| self.id(local)).collect();
+        self.db
+            .transaction(|tx| {
+                tx.execute(
+                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![id, SourceKind::Collection, FeedbackMode::Study, T0],
+                )?;
+                for (position, question_id) in questions.iter().enumerate() {
                     tx.execute(
-                        "INSERT INTO responses
-                           (attempt_id, position, question_id, snapshot, choice, answered_at)
-                         VALUES (?1, ?2, ?3, '{}', ?4, ?5)",
-                        params![id, i as i64, question_id, choice, answered_at],
+                        "INSERT INTO responses (attempt_id, position, question_id, snapshot)
+                         VALUES (?1, ?2, ?3, '{}')",
+                        params![id, position as i64, question_id],
                     )?;
                 }
                 Ok(())
@@ -173,53 +179,53 @@ const D2: Path = ("Direito", "Constitucional", "Direitos fundamentais");
 const P: Path = ("Português", "Gramática", "Crase");
 
 #[test]
-fn latest_answer_per_question_wins() {
+fn topic_strength_uses_the_latest_answer_per_question() {
     let f = fixture(&[("q1", &[D])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o1"))],
-    );
-    f.attempt(
-        "a2",
-        FeedbackMode::Study,
-        Some("2026-11-03T10:00:00.000Z"),
-        &[("q1", Some("o0"))],
-    );
-    let p = f.all();
-    assert_eq!(p.overall.score.correct, 1);
-    assert_eq!(p.overall.score.wrong, 0);
-    assert_eq!(p.overall.score.achievement, Some(1.0));
-    // The older, wrong answer still shows in the trend, which counts every answer.
-    assert_eq!(p.trend.iter().map(|w| w.answered).sum::<u32>(), 2);
+    f.answer("q1", "o0", T0);
+    f.answer("q1", "o1", "2026-11-02T10:00:00.000Z");
+    let topic = &f.all().areas[0].matters[0].topics[0];
+    assert_eq!((topic.stats.score.correct, topic.stats.score.wrong), (0, 1));
 }
 
 #[test]
-fn the_latest_answer_is_the_one_given_last_even_when_attempts_overlap() {
+fn trend_counts_every_answer() {
     let f = fixture(&[("q1", &[D])]);
-    // a1 finishes last but its answer was given first; a2 finishes first with the later answer.
-    f.attempt_at(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-05T10:00:00.000Z"),
-        &[("q1", Some("o1"), "2026-11-02T10:00:00.000Z")],
-    );
-    f.attempt_at(
-        "a2",
-        FeedbackMode::Study,
-        Some("2026-11-03T10:00:00.000Z"),
-        &[("q1", Some("o0"), "2026-11-03T09:00:00.000Z")],
-    );
-    let p = f.all();
-    assert_eq!(p.overall.score.correct, 1);
-    assert_eq!(p.overall.score.wrong, 0);
+    f.answer("q1", "o0", T0);
+    f.answer("q1", "o1", "2026-11-01T12:00:00.000Z");
+    let weeks: Vec<_> = f
+        .all()
+        .trend
+        .iter()
+        .map(|w| (w.week_start.clone(), w.answered, w.accuracy))
+        .collect();
+    assert_eq!(weeks, [("2026-10-26".to_owned(), 2, Some(0.5))]);
 }
 
 #[test]
-fn unfinished_attempts_are_ignored() {
+fn the_latest_answer_is_the_one_given_last_whatever_the_insertion_order() {
     let f = fixture(&[("q1", &[D])]);
-    f.attempt("a1", FeedbackMode::Study, None, &[("q1", Some("o0"))]);
+    f.answer("q1", "o0", "2026-11-03T09:00:00.000Z");
+    f.answer("q1", "o1", "2026-11-02T10:00:00.000Z");
+    let score = f.all().overall.score;
+    assert_eq!((score.correct, score.wrong), (1, 0));
+}
+
+#[test]
+fn answers_given_at_the_same_instant_are_ranked_by_id() {
+    let f = fixture(&[("q1", &[D])]);
+    f.answer("q1", "o0", T0);
+    f.answer("q1", "o1", T0);
+    let score = f.all().overall.score;
+    assert_eq!(
+        (score.correct, score.wrong),
+        (0, 1),
+        "the larger id is the later answer"
+    );
+}
+
+#[test]
+fn a_question_never_answered_is_blank_and_not_covered() {
+    let f = fixture(&[("q1", &[D])]);
     let p = f.all();
     assert_eq!(p.overall.score.evaluated, 0);
     assert_eq!(p.overall.available, 1);
@@ -231,11 +237,9 @@ fn unfinished_attempts_are_ignored() {
 #[test]
 fn a_question_counts_once_per_group_even_with_several_topics() {
     let f = fixture(&[("q1", &[D, D2]), ("q2", &[D2]), ("q3", &[P])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Exam,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0")), ("q2", Some("o1")), ("q3", Some("o0"))],
+    f.answers(
+        "2026-11-02T10:00:00.000Z",
+        &[("q1", "o0"), ("q2", "o1"), ("q3", "o0")],
     );
     let p = f.all();
     assert_eq!(p.overall.score.evaluated, 3);
@@ -257,48 +261,14 @@ fn a_question_counts_once_per_group_even_with_several_topics() {
     assert_eq!(by_name("Direitos fundamentais").stats.score.evaluated, 2);
 }
 
-#[test]
-fn filters_apply_before_the_latest_answer_is_picked() {
-    let f = fixture(&[("q1", &[D])]);
-    // Study attempt answered wrong, then a later Simulado answered right.
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o1"))],
-    );
-    f.attempt(
-        "a2",
-        FeedbackMode::Exam,
-        Some("2026-11-03T10:00:00.000Z"),
-        &[("q1", Some("o0"))],
-    );
-    let study = f.query(&PerformanceQuery {
-        feedback_mode: Some(FeedbackMode::Study),
-        ..Default::default()
-    });
-    assert_eq!(study.overall.score.wrong, 1);
-    assert_eq!(study.overall.score.correct, 0);
-    let exam = f.query(&PerformanceQuery {
-        feedback_mode: Some(FeedbackMode::Exam),
-        ..Default::default()
-    });
-    assert_eq!(exam.overall.score.correct, 1);
-    assert_eq!(f.all().overall.score.correct, 1);
-    // Trend honors the mode filter too.
-    assert_eq!(study.trend.iter().map(|w| w.answered).sum::<u32>(), 1);
-}
-
 fn bank_with_tagged_collections() -> Fixture {
     let f = fixture(&[("q1", &[D]), ("q2", &[D]), ("q3", &[D])]);
     f.collection("c1", Some("TRT"), Some("Cebraspe"), &["q1"]);
     f.collection("c2", Some("INSS"), Some("FGV"), &["q2", "q1"]);
     f.collection("c3", None, None, &["q3"]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0")), ("q2", Some("o1")), ("q3", Some("o0"))],
+    f.answers(
+        "2026-11-02T10:00:00.000Z",
+        &[("q1", "o0"), ("q2", "o1"), ("q3", "o0")],
     );
     f
 }
@@ -373,12 +343,7 @@ fn filter_options_list_the_collections_tags() {
 #[test]
 fn an_answer_key_correction_rescores_results() {
     let f = fixture(&[("q1", &[D])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o1"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o1")]);
     assert_eq!(f.all().overall.score.wrong, 1);
     let other = f.option("q1", "o1");
     f.set(
@@ -392,14 +357,9 @@ fn an_answer_key_correction_rescores_results() {
 }
 
 #[test]
-fn annulment_changes_the_denominator() {
+fn annulled_questions_leave_the_denominators() {
     let f = fixture(&[("q1", &[D]), ("q2", &[D])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0")), ("q2", Some("o1"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0"), ("q2", "o1")]);
     let before = f.all();
     assert_eq!(before.overall.score.achievement, Some(0.5));
     assert_eq!(before.overall.available, 2);
@@ -417,22 +377,15 @@ fn annulment_changes_the_denominator() {
 }
 
 #[test]
-fn blanks_count_as_evaluated_but_not_as_answered() {
+fn unanswered_questions_are_available_but_not_evaluated() {
     let f = fixture(&[("q1", &[D]), ("q2", &[D]), ("q3", &[D]), ("q4", &[D])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Exam,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0")), ("q2", Some("o1")), ("q3", None)],
-    );
-    let p = f.all();
-    let s = &p.overall;
-    assert_eq!((s.score.correct, s.score.wrong, s.score.blank), (1, 1, 1));
-    assert_eq!(s.score.evaluated, 3);
-    assert_eq!(s.score.achievement, Some(1.0 / 3.0));
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0"), ("q2", "o1")]);
+    let s = f.all().overall;
+    assert_eq!((s.score.correct, s.score.wrong, s.score.blank), (1, 1, 0));
+    assert_eq!(s.score.evaluated, 2);
+    assert_eq!(s.score.achievement, Some(0.5));
     assert_eq!(s.score.accuracy, Some(0.5));
-    assert_eq!(s.answered, 2);
-    assert_eq!(s.available, 4);
+    assert_eq!((s.answered, s.available), (2, 4));
     assert_eq!(s.coverage, Some(0.5));
 }
 
@@ -443,16 +396,10 @@ fn performance_with_strong_weak_and_unseen_groups() -> Performance {
     questions.push(("w2", &[P]));
     questions.push(("unseen", &[("Informática", "Redes", "TCP")]));
     let f = fixture(&questions);
-    let mut responses: Vec<(&str, Option<&str>)> =
-        strong.iter().map(|k| (k.as_str(), Some("o0"))).collect();
-    responses.push(("w1", Some("o1")));
-    responses.push(("w2", Some("o0")));
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &responses,
-    );
+    let mut responses: Vec<(&str, &str)> = strong.iter().map(|k| (k.as_str(), "o0")).collect();
+    responses.push(("w1", "o1"));
+    responses.push(("w2", "o0"));
+    f.answers("2026-11-02T10:00:00.000Z", &responses);
     f.all()
 }
 
@@ -500,17 +447,12 @@ fn weekly_trend_uses_iso_weeks_in_local_time() {
     let f = fixture(&[("q1", &[D])]);
     // Sunday 22 Nov 23:30 in Brasília is Monday 23 Nov 02:30 UTC; Monday 16 Nov is a week start.
     let answers = [
-        ("q1", Some("o0"), "2026-11-16T03:00:00.000Z"), // Mon 00:00 local → week of 16
-        ("q1", Some("o1"), "2026-11-16T02:59:59.000Z"), // Sun 23:59 local → week of 9
-        ("q1", Some("o0"), "2026-11-23T02:30:00.000Z"), // Sun 23:30 local → week of 16
-        ("q1", Some("o0"), "2026-11-23T03:00:00.000Z"), // Mon 00:00 local → week of 23
+        ("q1", "o0", "2026-11-16T03:00:00.000Z"), // Mon 00:00 local → week of 16
+        ("q1", "o1", "2026-11-16T02:59:59.000Z"), // Sun 23:59 local → week of 9
+        ("q1", "o0", "2026-11-23T02:30:00.000Z"), // Sun 23:30 local → week of 16
+        ("q1", "o0", "2026-11-23T03:00:00.000Z"), // Mon 00:00 local → week of 23
     ];
-    f.attempt_at(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-24T10:00:00.000Z"),
-        &answers,
-    );
+    f.answers_at(&answers);
     let local = f.query(&PerformanceQuery {
         utc_offset_minutes: -180,
         ..Default::default()
@@ -545,15 +487,10 @@ fn weekly_trend_uses_iso_weeks_in_local_time() {
 #[test]
 fn each_topic_has_its_own_weekly_trend() {
     let f = fixture(&[("q1", &[D]), ("q2", &[P])]);
-    f.attempt_at(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-24T10:00:00.000Z"),
-        &[
-            ("q1", Some("o0"), "2026-11-10T12:00:00.000Z"),
-            ("q2", Some("o1"), "2026-11-17T12:00:00.000Z"),
-        ],
-    );
+    f.answers_at(&[
+        ("q1", "o0", "2026-11-10T12:00:00.000Z"),
+        ("q2", "o1", "2026-11-17T12:00:00.000Z"),
+    ]);
     let p = f.all();
     let trend_of = |topic: &str| -> Vec<(String, u32, u32)> {
         p.areas
@@ -583,16 +520,8 @@ fn topic_trend_keeps_only_the_latest_weeks() {
             )
         })
         .collect();
-    let responses: Vec<_> = answers
-        .iter()
-        .map(|at| ("q1", Some("o0"), at.as_str()))
-        .collect();
-    f.attempt_at(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-04-01T10:00:00.000Z"),
-        &responses,
-    );
+    let responses: Vec<_> = answers.iter().map(|at| ("q1", "o0", at.as_str())).collect();
+    f.answers_at(&responses);
     let p = f.all();
     let topic = &p.areas[0].matters[0].topics[0];
     assert_eq!(p.trend.len(), 10, "the overall trend keeps every week");
@@ -607,23 +536,13 @@ fn topic_trend_keeps_only_the_latest_weeks() {
 fn weeks_cross_the_year_boundary() {
     let f = fixture(&[("q1", &[D])]);
     // Thursday 1 Jan 2026 belongs to the ISO week starting Monday 29 Dec 2025.
-    f.attempt_at(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-01-05T10:00:00.000Z"),
-        &[("q1", Some("o0"), "2026-01-01T12:00:00.000Z")],
-    );
+    f.answers_at(&[("q1", "o0", "2026-01-01T12:00:00.000Z")]);
     assert_eq!(f.all().trend[0].week_start, "2025-12-29");
 }
 
 fn export_with_special_characters() -> String {
     let f = fixture(&[("q1", &[("=HYPERLINK(\"x\")", "Mat;éria", "-Assunto")])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0")]);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("desempenho.csv");
     export_csv(&path, &f.all()).unwrap();
@@ -683,7 +602,7 @@ fn an_empty_bank_has_no_metrics() {
 
 /// `cargo test --manifest-path src-tauri/Cargo.toml metrics_timing -- --ignored --nocapture`
 #[test]
-#[ignore = "timing run for 10k questions and 50k responses"]
+#[ignore = "timing run for 10k questions and 50k answers"]
 fn metrics_timing() {
     let db = Database::open_in_memory().unwrap();
     let inputs: Vec<_> = (0..10_000)
@@ -700,32 +619,18 @@ fn metrics_timing() {
     let ids = db
         .transaction(|tx| {
             let map = import_questions(tx, inputs, T0)?.ids_by_local_id;
-            for a in 0..50 {
+            for n in 0..50_000 {
+                let (day, q) = (n / 1000, &map[&format!("q{}", n % 10_000)]);
                 tx.execute(
-                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at, finished_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO answers (id, question_id, choice, answered_at)
+                     VALUES (?1, ?2, ?3, ?4)",
                     params![
-                        format!("a{a}"),
-                        SourceKind::Collection,
-                        FeedbackMode::Study,
-                        T0,
-                        format!("2026-{:02}-{:02}T10:00:00.000Z", 1 + a / 28, 1 + a % 28)
+                        format!("a{n}"),
+                        q,
+                        if n % 3 == 0 { "o1" } else { "o0" },
+                        format!("2026-{:02}-{:02}T10:00:00.000Z", 1 + day / 28, 1 + day % 28)
                     ],
                 )?;
-                for p in 0..1000 {
-                    let q = &map[&format!("q{}", (a * 1000 + p) % 10_000)];
-                    tx.execute(
-                        "INSERT INTO responses (attempt_id, position, question_id, snapshot, choice, answered_at)
-                         VALUES (?1, ?2, ?3, '{}', ?4, ?5)",
-                        params![
-                            format!("a{a}"),
-                            p,
-                            q,
-                            if p % 3 == 0 { "o1" } else { "o0" },
-                            format!("2026-{:02}-{:02}T10:00:00.000Z", 1 + a / 28, 1 + a % 28)
-                        ],
-                    )?;
-                }
             }
             Ok(map.len())
         })
@@ -735,7 +640,7 @@ fn metrics_timing() {
         .with(|c| performance(c, &PerformanceQuery::default()))
         .unwrap();
     println!(
-        "performance() over {ids} questions and 50000 responses: {:?} ({} areas, {} weeks)",
+        "performance() over {ids} questions and 50000 answers: {:?} ({} areas, {} weeks)",
         started.elapsed(),
         p.areas.len(),
         p.trend.len()
@@ -745,12 +650,7 @@ fn metrics_timing() {
 #[test]
 fn bank_tree_carries_coverage_and_accuracy_at_every_level() {
     let f = fixture(&[("q1", &[D]), ("q2", &[D]), ("q3", &[P])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0")), ("q2", Some("o1"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0"), ("q2", "o1")]);
     let tree = f.db.with(|c| crate::bank::catalog::topic_tree(c)).unwrap();
     let topic = |name: &str| {
         let topic = tree
@@ -774,41 +674,10 @@ fn bank_tree_carries_coverage_and_accuracy_at_every_level() {
 }
 
 #[test]
-fn a_blank_in_a_newer_attempt_does_not_hide_an_earlier_answer() {
-    let f = fixture(&[("q1", &[D]), ("q2", &[D])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Exam,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0")), ("q2", None)],
-    );
-    // A later Simulado leaves both blank.
-    f.attempt(
-        "a2",
-        FeedbackMode::Exam,
-        Some("2026-11-03T10:00:00.000Z"),
-        &[("q1", None), ("q2", None)],
-    );
-    let s = f.all().overall;
-    assert_eq!(s.score.correct, 1, "q1 keeps its earlier correct answer");
-    assert_eq!(
-        s.score.blank, 1,
-        "q2 was never answered, so it counts as blank"
-    );
-    assert_eq!(s.answered, 1);
-    assert_eq!(s.coverage, Some(0.5), "coverage means ever answered");
-}
-
-#[test]
 fn tags_are_compared_without_surrounding_whitespace() {
     let f = fixture(&[("q1", &[D])]);
     f.collection("c1", Some("TRT "), Some(" FGV"), &["q1"]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0")]);
     assert_eq!(f.all().filters.contests, ["TRT"]);
     assert_eq!(f.all().filters.boards, ["FGV"]);
     let p = f.query(&PerformanceQuery {
@@ -822,12 +691,7 @@ fn tags_are_compared_without_surrounding_whitespace() {
 #[test]
 fn absurd_time_zone_offsets_are_clamped() {
     let f = fixture(&[("q1", &[D])]);
-    f.attempt(
-        "a1",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0")]);
     let week = |offset: i32| {
         f.query(&PerformanceQuery {
             utc_offset_minutes: offset,
@@ -847,19 +711,9 @@ fn absurd_time_zone_offsets_are_clamped() {
 #[test]
 fn home_counts_as_held_only_the_due_reviews_that_sit_in_an_open_attempt() {
     let f = fixture(&[("q1", &[D]), ("q2", &[D]), ("q3", &[D]), ("q4", &[D])]);
-    // q1: open attempt. q2: only a finished attempt. q3: no attempt. q4: open attempt, not due.
-    f.attempt(
-        "open",
-        FeedbackMode::Study,
-        None,
-        &[("q1", Some("o0")), ("q4", Some("o0"))],
-    );
-    f.attempt(
-        "done",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q2", Some("o0"))],
-    );
+    // q1: open attempt. q2: only answered. q3: nothing. q4: open attempt, not due.
+    f.open_attempt("open", &["q1", "q4"]);
+    f.answer("q2", "o0", "2026-11-02T10:00:00.000Z");
     f.db.transaction(|tx| {
         for (local, due) in [
             ("q1", "2026-11-10T00:00:00.000Z"),
@@ -888,12 +742,7 @@ fn home_counts_as_held_only_the_due_reviews_that_sit_in_an_open_attempt() {
 fn home_with_bank_activity() -> HomeSummary {
     let f = fixture(&[("q1", &[D]), ("q2", &[P])]);
     f.collection("c1", None, None, &["q1", "q2"]);
-    f.attempt(
-        "done",
-        FeedbackMode::Study,
-        Some("2026-11-02T10:00:00.000Z"),
-        &[("q1", Some("o0"))],
-    );
+    f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0")]);
     f.db.transaction(|tx| {
         tx.execute(
             "INSERT INTO attempts (id, source_kind, source_ref, feedback_mode, started_at)

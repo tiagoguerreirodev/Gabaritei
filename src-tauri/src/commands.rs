@@ -1303,7 +1303,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let performance = invoke_with(
             "performance",
-            json!({ "query": { "contest": "TRT", "feedbackMode": "study", "utcOffsetMinutes": -180 } }),
+            json!({ "query": { "contest": "TRT", "utcOffsetMinutes": -180 } }),
             db,
         )
         .expect("performance succeeds");

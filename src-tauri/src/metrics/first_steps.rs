@@ -19,7 +19,8 @@ pub enum FirstStep {
     GeneratePackage,
     /// Done once a package was imported or discarded.
     ReviewPackage,
-    FinishAttempt,
+    /// Done once any question has been answered.
+    AnswerFirstQuestion,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -38,15 +39,12 @@ pub fn first_steps(conn: &Connection) -> AppResult<Vec<FirstStepStatus>> {
         params![DraftStatus::Imported, DraftStatus::Discarded],
         |row| row.get(0),
     )?;
-    let finished = exists(
-        conn,
-        "SELECT EXISTS (SELECT 1 FROM attempts WHERE finished_at IS NOT NULL)",
-    )?;
+    let answered = exists(conn, "SELECT EXISTS (SELECT 1 FROM answers)")?;
     let steps = [
         (FirstStep::CheckAgents, generated),
         (FirstStep::GeneratePackage, generated),
         (FirstStep::ReviewPackage, reviewed),
-        (FirstStep::FinishAttempt, finished),
+        (FirstStep::AnswerFirstQuestion, answered),
     ];
     if steps.iter().all(|(_, done)| *done) {
         return Ok(Vec::new());
@@ -89,9 +87,11 @@ mod tests {
         )
     }
 
-    const FINISHED_ATTEMPT: &str = "INSERT INTO attempts \
-        (id, source_kind, feedback_mode, started_at, finished_at) \
-        VALUES ('a1', 'topic', 'study', ?1, ?1)";
+    const QUESTION: &str = "INSERT INTO questions \
+        (id, type, stem, options, answer_id, created_at, updated_at) \
+        VALUES ('q1', 'multiple', 's', '[]', 'a', ?1, ?1)";
+    const FIRST_ANSWER: &str = "INSERT INTO answers (id, question_id, choice, answered_at) \
+        VALUES ('r1', 'q1', 'a', ?1)";
 
     #[test]
     fn a_new_bank_has_every_step_to_do() {
@@ -101,7 +101,7 @@ mod tests {
                 (FirstStep::CheckAgents, false),
                 (FirstStep::GeneratePackage, false),
                 (FirstStep::ReviewPackage, false),
-                (FirstStep::FinishAttempt, false),
+                (FirstStep::AnswerFirstQuestion, false),
             ]
         );
     }
@@ -114,7 +114,7 @@ mod tests {
                 (FirstStep::CheckAgents, true),
                 (FirstStep::GeneratePackage, true),
                 (FirstStep::ReviewPackage, false),
-                (FirstStep::FinishAttempt, false),
+                (FirstStep::AnswerFirstQuestion, false),
             ]
         );
     }
@@ -126,15 +126,16 @@ mod tests {
     }
 
     #[test]
-    fn an_unfinished_attempt_does_not_finish_the_checklist() {
-        let open = "INSERT INTO attempts (id, source_kind, feedback_mode, started_at) \
-                    VALUES ('a1', 'topic', 'study', ?1)";
-        let steps = steps_after(&[&draft("imported"), open]);
-        assert_eq!(steps[3], (FirstStep::FinishAttempt, false));
+    fn an_answer_completes_the_first_answer_step() {
+        let steps = steps_after(&[QUESTION, FIRST_ANSWER]);
+        assert_eq!(steps[3], (FirstStep::AnswerFirstQuestion, true));
     }
 
     #[test]
     fn the_checklist_is_empty_once_every_step_is_done() {
-        assert_eq!(steps_after(&[&draft("imported"), FINISHED_ATTEMPT]), vec![]);
+        assert_eq!(
+            steps_after(&[&draft("imported"), QUESTION, FIRST_ANSWER]),
+            vec![]
+        );
     }
 }

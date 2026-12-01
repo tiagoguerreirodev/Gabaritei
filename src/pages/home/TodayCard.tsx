@@ -22,7 +22,7 @@ export default function TodayCard(props: { action: TodayAction }) {
                 class="btn btn-primary"
                 href={bancoPath({ filter: { ...emptyFilter, topicIds: [topic.topicId] } })}
               >
-                Treinar assunto
+                Treinar
               </A>
             </>
           )}
@@ -32,7 +32,7 @@ export default function TodayCard(props: { action: TodayAction }) {
           <h2 id="today-title">Nenhuma questão respondida ainda.</h2>
           <p class="muted">Escolha um caderno ou um assunto no Banco.</p>
           <A class="btn btn-primary" href="/banco">
-            Ir para o Banco
+            Começar no Banco
           </A>
         </Match>
       </Switch>

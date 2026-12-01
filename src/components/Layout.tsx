@@ -85,7 +85,7 @@ export default function Layout(props: ParentProps) {
   return (
     <div class="shell" data-nav={iconOnly() ? "collapsed" : undefined}>
       <button type="button" class="skip-link" onClick={() => main?.focus()}>
-        Pular para o conteúdo
+        Ir para o conteúdo
       </button>
       <aside class="nav">
         <div class="nav-brand">
@@ -95,12 +95,12 @@ export default function Layout(props: ParentProps) {
               type="button"
               class="btn btn-ghost"
               title={collapsed() ? "Expandir menu" : "Recolher menu"}
+              aria-label={collapsed() ? "Expandir menu" : "Recolher menu"}
               aria-expanded={!collapsed()}
               aria-controls="nav-menu"
               onClick={toggle}
             >
               <SidebarIcon />
-              <span class="sr-only">Menu lateral</span>
             </button>
           </Show>
         </div>
@@ -126,7 +126,7 @@ export default function Layout(props: ParentProps) {
             <Show when={info()}>
               {(appInfo) => (
                 <p class="nav-version" data-testid="app-version">
-                  {appInfo().name} {appInfo().version}
+                  Versão {appInfo().version}
                 </p>
               )}
             </Show>

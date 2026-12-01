@@ -1,10 +1,8 @@
 import { A } from "@solidjs/router";
 import { createAction } from "../actions";
-import { feedbackModes, modeLabel } from "../labels";
 import FilterSelect from "../components/FilterSelect";
 import { For, Show, createEffect, createResource, createSignal } from "solid-js";
 import { api } from "../api";
-import type { FeedbackMode } from "../bindings/FeedbackMode";
 import type { FilterOptions } from "../bindings/FilterOptions";
 import type { PerformanceQuery } from "../bindings/PerformanceQuery";
 import { EmptyState, Loading, ResourceView } from "../components/states";
@@ -53,13 +51,11 @@ function WeakTopicRow(props: { topic: WeakTopic }) {
 export default function Performance() {
   const [contest, setContest] = createSignal("");
   const [board, setBoard] = createSignal("");
-  const [mode, setMode] = createSignal<FeedbackMode | "">("");
   const exporting = createAction();
 
   const query = (): PerformanceQuery => ({
     contest: contest() || null,
     board: board() || null,
-    feedbackMode: mode() || null,
     utcOffsetMinutes: localOffsetMinutes(),
   });
   const [result, { refetch }] = createResource(query, (q) => api.performance(q));
@@ -71,11 +67,10 @@ export default function Performance() {
     const loaded = current();
     if (loaded) setOptions(loaded.filters);
   });
-  const filtering = () => contest() !== "" || board() !== "" || mode() !== "";
+  const filtering = () => contest() !== "" || board() !== "";
   const clearFilters = () => {
     setContest("");
     setBoard("");
-    setMode("");
   };
 
   const exportCsv = () => {
@@ -113,22 +108,6 @@ export default function Performance() {
           options={options().boards ?? []}
           onChange={setBoard}
         />
-        <label class="field">
-          <span class="field-label">Modo</span>
-          <select
-            class="input"
-            value={mode()}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setMode(feedbackModes.find((mode) => mode === value) ?? "");
-            }}
-          >
-            <option value="">Todos os modos</option>
-            <For each={feedbackModes}>
-              {(mode) => <option value={mode}>{modeLabel[mode]}</option>}
-            </For>
-          </select>
-        </label>
       </div>
 
       <Show when={result.loading && current()}>

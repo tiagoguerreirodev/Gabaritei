@@ -20,6 +20,9 @@ pub(crate) const ANSWERED_RESPONSE_SQL: &str = "r.choice IS NOT NULL";
 /// notebook both rank a question's responses by it, so they pick the same latest one.
 pub const RESPONSE_TIME_SQL: &str = "COALESCE(r.answered_at, a.finished_at)";
 
+/// SQL for when an answer was given, over `answers r`.
+pub(crate) const ANSWER_TIME_SQL: &str = "r.answered_at";
+
 /// SQL predicates for a non-annulled question q and its response r.
 pub(crate) const HIT_SQL: &str = "r.choice IS NOT NULL AND r.choice = q.answer_id";
 pub(crate) const MISS_SQL: &str = "r.choice IS NOT NULL AND r.choice <> q.answer_id";

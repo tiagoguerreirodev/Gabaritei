@@ -12,6 +12,7 @@ import type { Catalog } from "./bindings/Catalog";
 import type { AiSettingsInput } from "./bindings/AiSettingsInput";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { Appearance } from "./bindings/Appearance";
+import type { AnswerResult } from "./bindings/AnswerResult";
 import type { BackupInfo } from "./bindings/BackupInfo";
 import type { BackupStatus } from "./bindings/BackupStatus";
 import type { RelocateOutcome } from "./bindings/RelocateOutcome";
@@ -104,6 +105,16 @@ export const api = {
   /** Asks where to save the performance table as CSV and writes it. `false` if cancelled. */
   exportPerformanceCsv: (query: PerformanceQuery) =>
     call<boolean>("export_performance_csv", { query }),
+  /** Answers a question on its own; the reply carries the revealed key. */
+  answerQuestion: (questionId: string, choice: string) =>
+    call<AnswerResult>("answer_question", { questionId, choice }),
+  /** Annuls the question behind an answer; it leaves every score. */
+  annulAnswer: (answerId: string) => call<AnswerResult>("annul_answer", { answerId }),
+  /** Restores the question behind an answer to every score. */
+  unannulAnswer: (answerId: string) => call<AnswerResult>("unannul_answer", { answerId }),
+  /** Sets or clears a question's flag. */
+  setQuestionFlag: (questionId: string, flagged: boolean) =>
+    call<void>("set_question_flag", { questionId, flagged }),
   /** Backup folder, the backups that exist (newest first) and the last backup failure. */
   backupStatus: () => call<BackupStatus>("backup_status"),
   /** The app data folder (database and images), to show in Configurações → Dados. */

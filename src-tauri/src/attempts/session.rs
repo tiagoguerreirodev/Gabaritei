@@ -26,12 +26,12 @@ pub fn start(
         ),
         SessionSource::Filter {
             filter,
-            count,
             order,
+            page,
         } => (
             SourceKind::Filter,
             Some(SourceRef::Filter(filter.clone())),
-            crate::selection::pick(conn, filter, *count, *order, now, rng)?,
+            crate::selection::pick(conn, filter, *order, *page, now)?,
         ),
     };
     if questions.is_empty() {

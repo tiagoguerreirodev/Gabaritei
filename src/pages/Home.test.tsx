@@ -85,7 +85,7 @@ describe("Início", () => {
     const names = areas.getAllByRole("listitem").map((li) => li.textContent);
     expect(names).toEqual(["Português20%", "Direito70%"]);
 
-    const waiting = screen.getByRole("heading", { name: "Aguardando revisão" }).parentElement!;
+    const waiting = screen.getByRole("heading", { name: "Aguardando você" }).parentElement!;
     expect(
       within(waiting).getByRole("link", { name: "Pacotes para revisar" }).parentElement,
     ).toHaveTextContent("2");
@@ -97,7 +97,7 @@ describe("Início", () => {
 
     const today = within(await screen.findByRole("region", { name: "Crase" }));
     expect(today.getByText("Português › Gramática · aproveitamento de 20%")).toBeVisible();
-    expect(today.getByRole("link", { name: "Treinar assunto" })).toHaveAttribute(
+    expect(today.getByRole("link", { name: "Treinar" })).toHaveAttribute(
       "href",
       "#/banco?assuntos=3",
     );
@@ -110,7 +110,7 @@ describe("Início", () => {
         { step: "checkAgents", done: true },
         { step: "generatePackage", done: true },
         { step: "reviewPackage", done: false },
-        { step: "finishAttempt", done: false },
+        { step: "answerFirstQuestion", done: false },
       ],
     });
     renderHome();
@@ -123,7 +123,7 @@ describe("Início", () => {
       "Confira os agentes (concluída)",
       "Gere o primeiro pacote (concluída)",
       "Revise o pacote (em andamento)Revisar pacote",
-      "Resolva a primeira tentativa (pendente)Ir para o Banco",
+      "Responda a primeira questão (pendente)Ir para o Banco",
     ]);
     expect(items.filter((item) => item.hasAttribute("aria-current"))).toEqual([items[2]]);
     expect(checklist.getByRole("link", { name: "Revisar pacote" })).toHaveAttribute(
@@ -147,7 +147,7 @@ describe("Início", () => {
     renderHome();
 
     await screen.findByRole("list", { name: "Resumo" });
-    expect(screen.queryByRole("heading", { name: "Aguardando revisão" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Aguardando você" })).toBeNull();
   });
 
   it("refreshes after the first-run legacy import", async () => {
@@ -197,9 +197,12 @@ describe("Início", () => {
     const today = within(
       await screen.findByRole("region", { name: "Nenhuma questão respondida ainda." }),
     );
-    expect(today.getByRole("link", { name: "Ir para o Banco" })).toHaveAttribute("href", "#/banco");
+    expect(today.getByRole("link", { name: "Começar no Banco" })).toHaveAttribute(
+      "href",
+      "#/banco",
+    );
     expect(screen.queryByRole("list", { name: "Resumo" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Aguardando revisão" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Aguardando você" })).toBeNull();
   });
 
   it("shows the backend's message when loading fails", async () => {
@@ -237,7 +240,7 @@ describe("Início", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Falhou.");
     fail = false;
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("button", { name: "Tentando…" })).toBeDisabled();
     await waitFor(() => expect(release).toBeDefined());
     release?.();

@@ -26,6 +26,7 @@ use crate::ai::review::{
 use crate::ai::roles::{self, Role, RoleConfig};
 use crate::ai::secrets::Secrets;
 use crate::ai::settings::{self, AiSettings, AiSettingsInput, ResolvedClis};
+use crate::answers::{self, AnswerResult};
 use crate::appearance::{self, Appearance};
 use crate::attempts::{
     self, ActiveAttempt, AttemptClosing, AttemptView, HistoryPage, HistoryQuery, SessionStart,
@@ -35,7 +36,7 @@ use crate::bank::catalog::{self, CollectionDetail, CollectionPage, CollectionQue
 use crate::bank::{self, TopicPath};
 use crate::db::Database;
 use crate::error::{AppError, AppResult, ErrorPayload};
-use crate::ids::{AttemptId, CollectionId, DraftId};
+use crate::ids::{AnswerId, AttemptId, CollectionId, DraftId, QuestionId};
 use crate::metrics::{self, HomeSummary, Performance, PerformanceQuery};
 use crate::migrate::{self, LegacyImportOutcome, LegacyImportStatus};
 use crate::paths::AppPaths;
@@ -437,6 +438,38 @@ pub fn answer(
     })
 }
 
+/// Answers a question on its own and reveals its key.
+#[tauri::command]
+pub fn answer_question(
+    db: State<'_, Database>,
+    question_id: QuestionId,
+    choice: String,
+) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::answer(tx, &question_id, &choice, &crate::clock::now()))
+}
+
+/// Annuls the question behind an answer: it leaves every score until restored.
+#[tauri::command]
+pub fn annul_answer(db: State<'_, Database>, answer_id: AnswerId) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::annul(tx, &answer_id, &crate::clock::now()))
+}
+
+/// Restores the question behind an answer to every score.
+#[tauri::command]
+pub fn unannul_answer(db: State<'_, Database>, answer_id: AnswerId) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::restore(tx, &answer_id, &crate::clock::now()))
+}
+
+/// Sets or clears a question's flag.
+#[tauri::command]
+pub fn set_question_flag(
+    db: State<'_, Database>,
+    question_id: QuestionId,
+    flagged: bool,
+) -> AppResult<()> {
+    db.with(|conn| answers::set_flag(conn, &question_id, flagged))
+}
+
 /// Toggles an option's elimination.
 #[tauri::command]
 pub fn eliminate(
@@ -559,9 +592,10 @@ pub fn set_remnote_token(secrets: State<'_, Secrets>, token: Option<String>) -> 
 pub fn cli_test(
     db: State<'_, Database>,
     secrets: State<'_, Secrets>,
+    paths: State<'_, AppPaths>,
     agent: Agent,
 ) -> AppResult<CliStatus> {
-    settings::test_cli(&db, &secrets, agent)
+    settings::test_cli(&db, &secrets, &paths, agent)
 }
 
 /// Checks the saved RemNote connection and lists the tools the server offers.
@@ -1086,7 +1120,7 @@ mod tests {
             .call(
                 "session_start",
                 json!({ "request": {
-                    "source": { "kind": "filter", "filter": { "topicIds": [topic_id] }, "count": 1, "order": "unseenFirst" },
+                    "source": { "kind": "filter", "filter": { "topicIds": [topic_id] }, "order": "unseenFirst", "page": { "page": 1, "perPage": 5, "seed": 1 } },
                     "feedbackMode": "study"
                 } }),
             )
@@ -1281,7 +1315,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let performance = invoke_with(
             "performance",
-            json!({ "query": { "contest": "TRT", "feedbackMode": "study", "utcOffsetMinutes": -180 } }),
+            json!({ "query": { "contest": "TRT", "utcOffsetMinutes": -180 } }),
             db,
         )
         .expect("performance succeeds");

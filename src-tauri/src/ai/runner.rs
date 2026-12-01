@@ -18,7 +18,7 @@ use ts_rs::TS;
 use super::agent::{Agent, Effort};
 use crate::error::AppError;
 
-mod process;
+pub(in crate::ai) mod process;
 mod workspace;
 
 pub use process::run_job;

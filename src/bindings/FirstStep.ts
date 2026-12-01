@@ -3,4 +3,4 @@
 /**
  * One step of the first-use checklist, in display order.
  */
-export type FirstStep = "checkAgents" | "generatePackage" | "reviewPackage" | "finishAttempt";
+export type FirstStep = "checkAgents" | "generatePackage" | "reviewPackage" | "answerFirstQuestion";

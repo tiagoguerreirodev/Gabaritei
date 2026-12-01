@@ -83,8 +83,8 @@ How the current stylesheets (`src/styles/*.css`, about 2,240 lines) map onto thi
 | `.question-lines` chips, `.line-disputed`, `.line-unchecked` | `.review-list` > `details.review-row` with verdict badges |
 | `.verdict-counts` | `.card.card-compact.stat` tiles |
 | `.curate-toolbar` | `.filters` > `.filter[aria-pressed]` |
-| `.tabs` on Banco (*Assuntos* / *Cadernos*), `.tree*`, `.tree-leaf .primary`, `.tree-stats`, `.mastery.compact` | Banco FilterPanel: `.filter-panel`, `.filter-group`, `.check-tree`, `.check-item`, `.check-count` |
-| `.filters` (Cadernos list search, contest and board) | the caderno picker inside a Modal, opened from the FilterPanel; the chosen caderno shows as a `.filter-chip` |
+| `.tabs` on Banco (*Assuntos* / *Cadernos*), `.tree*`, `.tree-leaf .primary`, `.tree-stats`, `.mastery.compact` | Banco FilterPanel (v3.1 top bar): `.filter-panel`, `.filter-status`, `.filter-selects` > `.filter-select`, `.filter-menu`, `.filter-active` |
+| `.filters` (Cadernos list search, contest and board) | the *Caderno* drop-down (`.filter-select`) in the FilterPanel; the chosen caderno shows as a `.filter-chip` under *Filtrando por:* |
 | `.chip` (uppercase caderno meta) | `.badge` |
 | `.score-chip[data-band]` | the printed percentage in `.history-score` (no colour band) |
 | `.collection-card*`, `.facts` (collection detail) | caderno picker rows; a caderno's attempts move to Histórico `.history-row` |
@@ -128,3 +128,16 @@ Class names and rules that moved or were folded in while the app adopted the v3 
 | Steps, SettingsRow, Recap and Shortcuts in `pages.css`, `settings.css`, `resolver.css` | `ds/steps.css`, `ds/settings.css`, `ds/recap.css`, `ds/shortcuts.css` |
 | `font-weight: normal`, `border: none` | `400`, `0` (same look, one spelling) |
 | SVG `.axis` at `11px` | `0.6875rem` |
+
+## Version 3.1: Banco's filter bar, Pagination and Resolver's eliminate control
+
+Banco's FilterPanel becomes a bar across the page, the ResultPanel drops its count field for a page size, and the eliminate control moves in front of each option.
+
+| Was | Now |
+| --- | --- |
+| `.filter-group`, `.check-tree` | `.filter-status` (status toggles), `.filter-selects` (Área, Matéria, Tópico, Caderno), `.filter-menu` (the open drop-down) and `.filter-active` (the chosen filters as chips) |
+| `.filter-panel-footer` | removed; *Filtrar* sits in the ResultPanel settings line |
+| caderno picker in a Modal | a *Caderno* drop-down in `.filter-selects` |
+| `.breakdown`, the open-attempts `.result-note` and the *Quantas* field | no longer in the markup (the `.breakdown` and `.result-note` rules stay in the bundle; `.result-note` still shows why a session is blocked); *Por página* is added to the ResultPanel and a `.pagination` nav sits below the results |
+| `.btn.btn-ghost.option-eliminate` (✕ after the option) | `.option-row` with a scissors `.option-eliminate` button before the `.option`; `.options.is-answered` once the question is answered |
+| Configurações cards | `.card.card-wide` |

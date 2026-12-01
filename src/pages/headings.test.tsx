@@ -57,7 +57,7 @@ describe("page headings", () => {
           return { items: [], total: 0, page: 0, pageSize: 20, contests: [], boards: [] };
         case "ai_settings":
           return {
-            cliPaths: { claude: null, codex: null },
+            cliPaths: { claude: null, codex: null, pi: null },
             roles: { generate: role, blindCheck: role, recheck: role, explain: role },
             remnote: { mode: "off", url: "", tools: [] },
             hasRemnoteToken: false,

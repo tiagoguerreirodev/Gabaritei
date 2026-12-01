@@ -1,5 +1,5 @@
 import { HashRouter, Route } from "@solidjs/router";
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -24,7 +24,6 @@ function backend(options: Handlers & { tree?: TopicTree; failSummary?: boolean }
       if (options.failSummary) return Promise.reject({ message: "Falhou ao contar." });
       return options.summaryFor ? options.summaryFor(filter) : summary;
     }
-    if (command === "question_count_limits") return { min: 1, max: 140, initial: 20 };
   });
   return filters;
 }
@@ -52,15 +51,47 @@ describe("Banco", () => {
       collectionId: null,
       attemptId: null,
     });
-    expect(screen.getByRole("checkbox", { name: /^Erradas/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: /^Erradas/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("checking_a_status_updates_the_url_and_the_summary", async () => {
     const filters = backend();
     renderBank();
-    await userEvent.click(await screen.findByRole("checkbox", { name: /^Erradas/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Erradas/ }));
     await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["wrong"]));
     expect(window.location.hash).toContain("status=wrong");
+  });
+
+  it("keeps_the_seed_of_the_url_and_writes_one_when_missing", async () => {
+    window.location.hash = "#/?semente=42";
+    backend();
+    const first = renderBank();
+    await screen.findByRole("button", { name: /^Erradas/ });
+    expect(window.location.hash).toContain("semente=42");
+    first.unmount();
+
+    window.location.hash = "#/";
+    backend();
+    renderBank();
+    await waitFor(() => expect(window.location.hash).toMatch(/semente=\d+/));
+    const written = window.location.hash;
+    cleanup();
+    renderBank();
+    await screen.findByRole("button", { name: /^Erradas/ });
+    expect(window.location.hash).toBe(written);
+  });
+
+  it("returns_to_page_1_when_a_filter_changes", async () => {
+    window.location.hash = "#/?pagina=3&semente=42";
+    backend();
+    renderBank();
+    await screen.findByText("140 questões");
+    await userEvent.click(screen.getByRole("button", { name: /^Erradas/ }));
+    await waitFor(() => expect(window.location.hash).toContain("status=wrong"));
+    expect(window.location.hash).not.toMatch(/[?&]pagina=/);
   });
 
   it("a_preset_sets_filters_and_order", async () => {
@@ -71,6 +102,29 @@ describe("Banco", () => {
     await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["due", "wrong"]));
     expect(window.location.hash).toContain("ordem=dueFirst");
     expect(preset).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("blank_and_due_statuses_from_the_url_show_as_removable_chips", async () => {
+    window.location.hash = "#/?status=blank,due";
+    const filters = backend();
+    renderBank();
+    expect(await screen.findByText("Filtrando por:")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Em branco/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remover Em branco" }));
+    await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["due"]));
+    expect(window.location.hash).toContain("status=due");
+  });
+
+  it("choosing_an_area_filters_by_its_topics_and_enables_the_matter_menu", async () => {
+    const filters = backend();
+    renderBank();
+    expect(await screen.findByRole("button", { name: "Matéria" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Área" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^Direito\s*140$/ }));
+    await waitFor(() => expect(filters.at(-1)?.topicIds).toEqual([1, 2]));
+    expect(window.location.hash).toContain("areas=Direito");
+    expect(screen.getByRole("button", { name: "Matéria" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remover Direito" })).toBeInTheDocument();
   });
 
   it("clearing_filters_resets_the_url", async () => {
@@ -90,7 +144,7 @@ describe("Banco", () => {
           : { ...summary, matching: 22 },
     });
     renderBank();
-    await userEvent.click(await screen.findByRole("checkbox", { name: /^Erradas/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Erradas/ }));
     await screen.findByText("22 questões");
     releaseFirst({ ...summary, matching: 140 });
     await Promise.resolve();
@@ -102,7 +156,7 @@ describe("Banco", () => {
     backend({ failSummary: true });
     renderBank();
     expect(await screen.findByText("Falhou ao contar.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   it("offers_to_clear_filters_when_nothing_matches", async () => {

@@ -7,13 +7,13 @@ describe("ResultPanel", () => {
   it("shows_counts_without_question_text", () => {
     render(() => <ResultPanel summary={summary} />);
     expect(screen.getByText("140 questões")).toBeInTheDocument();
-    expect(screen.getByText("Direito")).toBeInTheDocument();
-    expect(screen.getByText("Erradas")).toBeInTheDocument();
+    expect(screen.queryByText("Direito")).not.toBeInTheDocument();
   });
 
-  it("mentions_questions_held_by_open_attempts", () => {
+  it("shows_no_breakdown_and_no_note_about_open_attempts", () => {
     render(() => <ResultPanel summary={{ ...summary, inOpenAttempt: 3 }} />);
-    expect(screen.getByText("3 em tentativa aberta ficam de fora.")).toBeInTheDocument();
+    expect(screen.queryByText(/em tentativa aberta ficam de fora/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Por área e status" })).not.toBeInTheDocument();
   });
 
   it("offers_no_way_to_start_a_session", () => {

@@ -8,7 +8,7 @@ export default function DataFolderSection() {
   const [folder, { refetch }] = createResource(() => api.dataFolder());
 
   return (
-    <section class="card" aria-labelledby="data-folder-title">
+    <section class="card card-wide" aria-labelledby="data-folder-title">
       <h2 id="data-folder-title">Pasta de dados</h2>
       <p class="muted">
         O banco de dados e as imagens das questões ficam nesta pasta, neste computador.

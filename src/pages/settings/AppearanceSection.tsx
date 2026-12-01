@@ -47,7 +47,7 @@ export default function AppearanceSection() {
   };
 
   return (
-    <section class="card" aria-labelledby="appearance-title">
+    <section class="card card-wide" aria-labelledby="appearance-title">
       <h2 id="appearance-title">Aparência</h2>
       <fieldset class="choice-group" aria-busy={saving()}>
         <legend>Tema</legend>

@@ -147,11 +147,21 @@ describe("Configurações", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Falhou ao consultar o banco antigo.",
     );
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
     expect(await screen.findByRole("heading", { name: "Banco do Caderno Local" })).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(loadLegacyStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes every section card wide", async () => {
+    backend();
+    const { container } = render(() => <Settings />);
+    await screen.findByRole("table");
+
+    const cards = [...container.querySelectorAll("section.card")];
+    expect(cards.length).toBeGreaterThanOrEqual(7);
+    expect(cards.filter((card) => !card.classList.contains("card-wide"))).toEqual([]);
   });
 
   it("shows the four roles with the defaults", async () => {

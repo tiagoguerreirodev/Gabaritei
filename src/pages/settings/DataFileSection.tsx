@@ -36,7 +36,7 @@ export default function DataFileSection(props: {
     );
 
   return (
-    <section class="card" aria-labelledby="data-file-title">
+    <section class="card card-wide" aria-labelledby="data-file-title">
       <h2 id="data-file-title">Levar os dados para outro computador</h2>
       <p class="muted">
         Exporte um arquivo com todas as suas questões, tentativas e imagens e importe-o no outro

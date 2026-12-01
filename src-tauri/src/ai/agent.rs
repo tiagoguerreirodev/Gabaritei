@@ -1,4 +1,4 @@
-//! The two CLI agents and the reasoning effort levels they share.
+//! The CLI agents and the reasoning effort levels they share.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -12,20 +12,23 @@ pub enum Agent {
     Claude,
     /// OpenAI Codex (`codex exec`).
     Codex,
+    /// Pi (`pi`, pi.dev), run with the app's own agent folder.
+    Pi,
 }
 
 impl Agent {
-    pub const ALL: [Agent; 2] = [Agent::Claude, Agent::Codex];
+    pub const ALL: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Pi];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Pi => "pi",
         }
     }
 
     pub(super) fn supports_effort(self, effort: Effort) -> bool {
-        self == Self::Codex || effort != Effort::Ultra
+        self != Self::Claude || effort != Effort::Ultra
     }
 
     /// The executable's base name (without a platform extension).
@@ -38,6 +41,7 @@ impl Agent {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Pi => "Pi",
         }
     }
 }

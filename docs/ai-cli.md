@@ -245,6 +245,10 @@ Other facts worth keeping:
 
 - Use `--no-session` so runs write nothing to the agent dir, `--no-context-files` so the temp
   folder's `AGENTS.md`/`CLAUDE.md` can't leak in, and `--offline` to skip startup network work.
+- **Finding Pi (#95).** The version can't tell Pi from the Debian `pi` (the real Pi 1.6.1 and Debian's
+  both print `1.x.y`), so discovery runs `pi auth --help` and requires `pi auth login` in the
+  output. Login state is `pi auth check --provider openai-codex --no-refresh` (exit 0 = logged
+  in). Every call sets `PI_CODING_AGENT_DIR` to `<app data>/pi-agent`; backups never include it.
 - Always set the agent dir: the default is `~/.pi/agent`, which the app must never use.
 - Pi reads provider API keys from the environment (`OPENAI_API_KEY`, ...): remove them from the
   child's environment, as for the other CLIs.

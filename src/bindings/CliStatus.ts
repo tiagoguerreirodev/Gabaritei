@@ -14,6 +14,10 @@ path: string | null, version: string | null,
  */
 loggedIn: boolean | null, 
 /**
+ * Only for Pi: whether the executable really is Pi. Other programs are also named `pi`.
+ */
+isPi: boolean | null, 
+/**
  * pt-BR summary, safe to show as is.
  */
 message: string, };

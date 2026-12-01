@@ -10,6 +10,7 @@ import type { StudyStatus } from "./bindings/StudyStatus";
 export const agentLabels: Record<Agent, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  pi: "Pi",
 };
 
 export const effortLabels: Record<Effort, string> = {

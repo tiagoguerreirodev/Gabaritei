@@ -3,4 +3,4 @@
 /**
  * Which local CLI runs a job.
  */
-export type Agent = "claude" | "codex";
+export type Agent = "claude" | "codex" | "pi";

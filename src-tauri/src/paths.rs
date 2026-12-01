@@ -29,6 +29,12 @@ impl AppPaths {
         self.data_dir.join("draft-files")
     }
 
+    /// Pi's private agent folder (its settings, login and extensions). Passed to every Pi call so
+    /// the app never touches the user's own `~/.pi`. Left out of backups: it holds a login.
+    pub fn pi_agent_dir(&self) -> PathBuf {
+        self.data_dir.join("pi-agent")
+    }
+
     /// Question images, named by content hash.
     pub fn images_dir(&self) -> PathBuf {
         self.data_dir.join("images")
@@ -43,6 +49,7 @@ mod tests {
     fn everything_lives_under_the_data_dir() {
         let paths = AppPaths::new("/data/app");
         assert_eq!(paths.database(), Path::new("/data/app/gabaritei.sqlite"));
+        assert_eq!(paths.pi_agent_dir(), Path::new("/data/app/pi-agent"));
         assert_eq!(paths.images_dir(), Path::new("/data/app/images"));
         assert_eq!(paths.draft_files_dir(), Path::new("/data/app/draft-files"));
     }

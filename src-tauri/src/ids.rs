@@ -60,6 +60,7 @@ macro_rules! text_id {
     };
 }
 
+text_id!(AnswerId);
 text_id!(AttemptId);
 text_id!(QuestionId);
 text_id!(CollectionId);

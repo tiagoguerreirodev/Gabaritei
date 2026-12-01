@@ -113,6 +113,16 @@ pub fn revealed(conn: &Connection, id: &AnswerId) -> AppResult<AnswerResult> {
     })
 }
 
+/// Removes the answered question from every score until it is restored.
+pub fn annul(conn: &Connection, id: &AnswerId, now: &str) -> AppResult<AnswerResult> {
+    set_annulled(conn, id, true, now)
+}
+
+/// Puts an annulled question back into every score.
+pub fn restore(conn: &Connection, id: &AnswerId, now: &str) -> AppResult<AnswerResult> {
+    set_annulled(conn, id, false, now)
+}
+
 /// Sets or clears a question's flag.
 pub fn set_flag(conn: &Connection, question_id: &QuestionId, flagged: bool) -> AppResult<()> {
     let changed = conn.execute(
@@ -123,6 +133,22 @@ pub fn set_flag(conn: &Connection, question_id: &QuestionId, flagged: bool) -> A
         return Err(question_not_found());
     }
     Ok(())
+}
+
+/// Annulling is allowed only for a question the user has answered, so the answer must exist.
+fn set_annulled(
+    conn: &Connection,
+    id: &AnswerId,
+    annulled: bool,
+    now: &str,
+) -> AppResult<AnswerResult> {
+    let answered = revealed(conn, id)?;
+    conn.execute(
+        "UPDATE questions SET annulled = ?2, updated_at = ?3 WHERE id = ?1",
+        params![answered.question_id, annulled, now],
+    )?;
+    crate::learning::refresh_question(conn, &answered.question_id)?;
+    revealed(conn, id)
 }
 
 /// Whether an unfinished *Simulado* attempt holds the question: its key stays hidden until the

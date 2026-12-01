@@ -175,3 +175,56 @@ fn answer_accepts_a_question_from_a_finished_exam() {
     let (_, wrong) = key_and_wrong(&db, &q);
     assert!(db.with(|c| answer(c, &q, &wrong, T1)).is_ok());
 }
+
+fn question_annulled(db: &Database, q: &QuestionId) -> bool {
+    db.with(|c| {
+        Ok(
+            c.query_row("SELECT annulled FROM questions WHERE id = ?1", [q], |r| {
+                r.get(0)
+            })?,
+        )
+    })
+    .unwrap()
+}
+
+#[test]
+fn annul_through_an_answer_marks_the_question_and_rescores() {
+    let (db, q) = bank();
+    let (_, wrong) = key_and_wrong(&db, &q);
+    let stored = db.with(|c| answer(c, &q, &wrong, T0)).unwrap();
+
+    let annulled = db.with(|c| annul(c, &stored.id, T1)).unwrap();
+    assert!(question_annulled(&db, &q));
+    assert!(annulled.reveal.annulled);
+    assert_eq!(annulled.reveal.outcome, Outcome::Annulled);
+
+    let restored = db.with(|c| restore(c, &stored.id, T1)).unwrap();
+    assert!(!question_annulled(&db, &q));
+    assert!(!restored.reveal.annulled);
+    assert_eq!(restored.reveal.outcome, Outcome::Wrong);
+}
+
+#[test]
+fn annul_refuses_an_unknown_answer() {
+    let (db, q) = bank();
+    let error = db
+        .with(|c| annul(c, &AnswerId::from("nope"), T1))
+        .unwrap_err();
+    assert_eq!(error.to_string(), "Resposta não encontrada.");
+    assert!(!question_annulled(&db, &q));
+}
+
+#[test]
+fn restore_refuses_an_unknown_answer() {
+    let (db, q) = bank();
+    db.with(|c| {
+        c.execute("UPDATE questions SET annulled = 1 WHERE id = ?1", [&q])?;
+        Ok(())
+    })
+    .unwrap();
+    let error = db
+        .with(|c| restore(c, &AnswerId::from("nope"), T1))
+        .unwrap_err();
+    assert_eq!(error.to_string(), "Resposta não encontrada.");
+    assert!(question_annulled(&db, &q));
+}

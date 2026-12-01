@@ -54,7 +54,11 @@
     "targets": ["nsis", "app", "dmg"],
     "shortDescription": "Gabaritei",
     "windows": {
-      "nsis": { "installMode": "currentUser", "languages": ["PortugueseBR"] }
+      "nsis": {
+        "template": "windows/installer.nsi",
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR"]
+      }
     },
     "macOS": { "signingIdentity": "-", "minimumSystemVersion": "11.0" },
     "icon": [

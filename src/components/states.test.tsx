@@ -42,11 +42,11 @@ describe("EmptyState", () => {
 });
 
 describe("ErrorState", () => {
-  it("shows the message and calls back on Tentar novamente", async () => {
+  it("shows the message and calls back on Tentar de novo", async () => {
     const onRetry = vi.fn();
     render(() => <ErrorState error={new Error("Falhou ao carregar.")} onRetry={onRetry} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Falhou ao carregar.");
-    await userEvent.setup().click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
@@ -61,7 +61,7 @@ describe("ErrorState", () => {
     expect(screen.getByRole("alert")).toBe(first);
     setError(new Error("Falhou."));
     expect(screen.getByRole("alert")).not.toBe(first);
-    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
   });
 
   it("has no retry button without a callback", () => {

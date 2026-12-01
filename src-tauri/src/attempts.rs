@@ -20,7 +20,7 @@ use ts_rs::TS;
 use crate::bank::{QuestionOption, QuestionType};
 use crate::error::{AppError, AppResult};
 use crate::ids::{AttemptId, CollectionId, QuestionId, TopicId};
-use crate::selection::{QuestionFilter, SessionOrder};
+use crate::selection::{PageRequest, QuestionFilter, SessionOrder};
 
 mod active;
 mod closing;
@@ -38,9 +38,6 @@ pub(crate) use scoring::{ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
 pub use scoring::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Score, outcome};
 pub use session::start;
 pub use view::load;
-
-/// Largest session started from a filter.
-pub const MAX_SELECTION_SESSION: u32 = 200;
 
 // ---- Requests --------------------------------------------------------------------------------
 
@@ -69,11 +66,11 @@ crate::enum_text::stored_enum!(FeedbackMode {
 pub enum SessionSource {
     /// Every question of a collection.
     Collection { collection_id: CollectionId },
-    /// Up to `count` questions that match a combined filter, picked in the given order.
+    /// One page of the questions that match a combined filter, in the given order.
     Filter {
         filter: QuestionFilter,
-        count: u32,
         order: SessionOrder,
+        page: PageRequest,
     },
 }
 

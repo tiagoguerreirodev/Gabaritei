@@ -58,7 +58,7 @@ function focusHeading(start: Element | null) {
 }
 
 /**
- * Shown when loading failed. With `onRetry`, offers a "Tentar novamente" button. `busy` (wire it to
+ * Shown when loading failed. With `onRetry`, offers a "Tentar de novo" button. `busy` (wire it to
  * the resource's `loading`) disables the button while the new request runs: Solid keeps `error`
  * set until then. The alert is mounted again for every new error, so a repeated identical failure
  * is announced again. When a retry succeeds, this component goes away; focus then moves to the
@@ -93,7 +93,7 @@ export function ErrorState(props: {
             aria-describedby={props.describedBy}
             onClick={() => void retry(run())}
           >
-            {props.busy ? "Tentando…" : "Tentar novamente"}
+            {props.busy ? "Tentando…" : "Tentar de novo"}
           </button>
         )}
       </Show>

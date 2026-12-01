@@ -1,0 +1,70 @@
+/* ---- Pagination: Anterior · page numbers · Próximo, centered under a result list ---- */
+.pagination {
+  display: flex;
+  justify-content: center;
+}
+.pagination-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pagination-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.pagination-link:hover {
+  background: var(--surface);
+}
+.pagination-link[aria-current="page"] {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  cursor: default;
+}
+.pagination-link:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.pagination-link:disabled:hover {
+  background: none;
+}
+.pagination-step {
+  padding: 0 var(--space-3);
+}
+.pagination-step .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.pagination-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+@media (forced-colors: active) {
+  .pagination-link[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

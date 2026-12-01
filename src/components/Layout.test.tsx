@@ -101,7 +101,7 @@ describe("Sidebar", () => {
   it("keeps focus on the toggle, and its title follows the state", async () => {
     const user = userEvent.setup();
     renderAt("/");
-    const toggle = screen.getByRole("button", { name: "Menu lateral" });
+    const toggle = screen.getByRole("button", { name: "Recolher menu" });
     expect(toggle).toHaveAttribute("title", "Recolher menu");
     await user.click(toggle);
     expect(toggle).toHaveFocus();
@@ -120,7 +120,7 @@ describe("Sidebar", () => {
     });
     const user = userEvent.setup();
     renderAt("/");
-    const toggle = screen.getByRole("button", { name: "Menu lateral" });
+    const toggle = screen.getByRole("button", { name: "Recolher menu" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -134,14 +134,14 @@ describe("Sidebar", () => {
     const link = await screen.findByRole("link", { name: "Revisar pacote, 2 esperando" });
     expect(link).not.toHaveAttribute("title");
     expect(link.querySelector(".nav-label-extra")).toHaveTextContent(", 2 esperando");
-    await user.click(screen.getByRole("button", { name: "Menu lateral" }));
+    await user.click(screen.getByRole("button", { name: "Recolher menu" }));
     expect(screen.getByRole("link", { name: "Revisar pacote, 2 esperando" })).toBeInTheDocument();
   });
 
   it("is a toggle with aria-expanded and aria-controls that remembers the choice", async () => {
     const user = userEvent.setup();
     renderAt("/");
-    const toggle = screen.getByRole("button", { name: "Menu lateral" });
+    const toggle = screen.getByRole("button", { name: "Recolher menu" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const controlled = document.getElementById(toggle.getAttribute("aria-controls")!);
     expect(controlled).toContainElement(screen.getByRole("link", { name: "Banco" }));
@@ -168,14 +168,14 @@ describe("Sidebar", () => {
     renderAt("/");
     expect(matchMedia).toHaveBeenCalledWith("(max-width: 60rem)");
     expect(document.querySelector(".shell")).toHaveAttribute("data-nav", "collapsed");
-    expect(screen.queryByRole("button", { name: "Menu lateral" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recolher menu" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Banco" })).toBeInTheDocument();
   });
 
   it("starts collapsed when that was the saved choice", () => {
     localStorage.setItem("gabaritei.sidebarCollapsed", "1");
     renderAt("/");
-    expect(screen.getByRole("button", { name: "Menu lateral" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Expandir menu" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );

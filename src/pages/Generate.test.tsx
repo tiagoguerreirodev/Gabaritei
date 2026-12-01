@@ -20,7 +20,7 @@ import Generate from "./Generate";
 
 const role = { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh", fast: false } as const;
 const settings: AiSettings = {
-  cliPaths: { claude: null, codex: null },
+  cliPaths: { claude: null, codex: null, pi: null },
   roles: {
     generate: role,
     blindCheck: { ...role, effort: "high", fast: false },

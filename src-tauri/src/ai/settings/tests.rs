@@ -199,6 +199,7 @@ fn role_values_feed_the_runner() {
         cli_paths: CliPaths {
             claude: None,
             codex: Some(fake.to_string_lossy().into_owned()),
+            pi: None,
         },
         roles: RoleSettings::default(),
         remnote: RemNoteSettings::default(),

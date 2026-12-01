@@ -13,7 +13,7 @@ import Settings from "./Settings";
 
 const role = { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh", fast: false } as const;
 const defaults: AiSettings = {
-  cliPaths: { claude: null, codex: null },
+  cliPaths: { claude: null, codex: null, pi: null },
   roles: { generate: role, blindCheck: role, recheck: role, explain: role },
   remnote: { mode: "off", url: "", tools: [] },
   hasRemnoteToken: false,

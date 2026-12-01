@@ -17,6 +17,7 @@ use super::runner::{JobSpec, RemNoteAccess, is_valid_tool_name, is_write_like};
 use super::secrets::Secrets;
 use crate::db::{Database, SettingKey, get_setting, set_setting};
 use crate::error::{AppError, AppResult};
+use crate::paths::AppPaths;
 
 const MAX_MODEL: usize = 200;
 const MAX_PATH: usize = 1_000;
@@ -29,6 +30,7 @@ const MAX_URL: usize = 2_000;
 pub struct CliPaths {
     pub claude: Option<String>,
     pub codex: Option<String>,
+    pub pi: Option<String>,
 }
 
 impl CliPaths {
@@ -36,6 +38,7 @@ impl CliPaths {
         match agent {
             Agent::Claude => self.claude.as_deref(),
             Agent::Codex => self.codex.as_deref(),
+            Agent::Pi => self.pi.as_deref(),
         }
     }
 }
@@ -55,6 +58,8 @@ impl ResolvedClis {
         match agent {
             Agent::Claude => self.claude.as_deref(),
             Agent::Codex => self.codex.as_deref(),
+            // Pi doesn't run jobs yet.
+            Agent::Pi => None,
         }
         .ok_or_else(|| {
             AppError::Invalid(format!(
@@ -156,11 +161,17 @@ pub(crate) fn save_and_reload(
 }
 
 /// Tests the configured executable, or the discovered one if there is no override.
-pub(crate) fn test_cli(db: &Database, secrets: &Secrets, agent: Agent) -> AppResult<CliStatus> {
+pub(crate) fn test_cli(
+    db: &Database,
+    secrets: &Secrets,
+    paths: &AppPaths,
+    agent: Agent,
+) -> AppResult<CliStatus> {
     let settings = db.with(|conn| load(conn, secrets))?;
     Ok(discovery::cli_test(
         agent,
         settings.cli_paths.get(agent).map(Path::new),
+        &paths.pi_agent_dir(),
     ))
 }
 
@@ -234,6 +245,7 @@ fn save_input(
     let cli_paths = CliPaths {
         claude: clean_path(&input.cli_paths.claude, "Claude Code")?,
         codex: clean_path(&input.cli_paths.codex, "Codex")?,
+        pi: clean_path(&input.cli_paths.pi, "Pi")?,
     };
     let remnote = validated_remnote(input.remnote)?;
     let previous = load_cli_paths(conn)?;

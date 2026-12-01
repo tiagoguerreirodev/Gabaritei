@@ -226,6 +226,9 @@ fn spawn(spec: &JobSpec, work: &Workdir) -> Result<(Child, Box<dyn Parser>), Run
             codex::plan(spec, work)?,
             Box::new(codex::CodexParser::default()),
         ),
+        Agent::Pi => {
+            return Err(RunError::Spawn("Pi does not run jobs yet".to_owned()));
+        }
     };
     let mut command = Command::new(&plan.executable);
     command

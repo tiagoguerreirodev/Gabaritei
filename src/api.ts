@@ -13,6 +13,7 @@ import type { AiSettingsInput } from "./bindings/AiSettingsInput";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { Appearance } from "./bindings/Appearance";
 import type { AttemptClosing } from "./bindings/AttemptClosing";
+import type { AnswerResult } from "./bindings/AnswerResult";
 import type { AttemptView } from "./bindings/AttemptView";
 import type { BackupInfo } from "./bindings/BackupInfo";
 import type { BackupStatus } from "./bindings/BackupStatus";
@@ -123,6 +124,12 @@ export const api = {
   /** Chooses an option, or clears the choice with `null`. */
   answer: (attemptId: string, position: number, optionId: string | null) =>
     call<AttemptView>("answer", { attemptId, position, optionId }),
+  /** Answers a question on its own; the reply carries the revealed key. */
+  answerQuestion: (questionId: string, choice: string) =>
+    call<AnswerResult>("answer_question", { questionId, choice }),
+  /** Sets or clears a question's flag. */
+  setQuestionFlag: (questionId: string, flagged: boolean) =>
+    call<void>("set_question_flag", { questionId, flagged }),
   /** Toggles an option's elimination. */
   eliminate: (attemptId: string, position: number, optionId: string) =>
     call<AttemptView>("eliminate", { attemptId, position, optionId }),

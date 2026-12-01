@@ -26,6 +26,7 @@ use crate::ai::review::{
 use crate::ai::roles::{self, Role, RoleConfig};
 use crate::ai::secrets::Secrets;
 use crate::ai::settings::{self, AiSettings, AiSettingsInput, ResolvedClis};
+use crate::answers::{self, AnswerResult};
 use crate::appearance::{self, Appearance};
 use crate::attempts::{
     self, ActiveAttempt, AttemptClosing, AttemptView, HistoryPage, HistoryQuery, SessionStart,
@@ -35,7 +36,7 @@ use crate::bank::catalog::{self, CollectionDetail, CollectionPage, CollectionQue
 use crate::bank::{self, TopicPath};
 use crate::db::Database;
 use crate::error::{AppError, AppResult, ErrorPayload};
-use crate::ids::{AttemptId, CollectionId, DraftId};
+use crate::ids::{AttemptId, CollectionId, DraftId, QuestionId};
 use crate::metrics::{self, HomeSummary, Performance, PerformanceQuery};
 use crate::migrate::{self, LegacyImportOutcome, LegacyImportStatus};
 use crate::paths::AppPaths;
@@ -435,6 +436,26 @@ pub fn answer(
             &crate::clock::now(),
         )
     })
+}
+
+/// Answers a question on its own and reveals its key.
+#[tauri::command]
+pub fn answer_question(
+    db: State<'_, Database>,
+    question_id: QuestionId,
+    choice: String,
+) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::answer(tx, &question_id, &choice, &crate::clock::now()))
+}
+
+/// Sets or clears a question's flag.
+#[tauri::command]
+pub fn set_question_flag(
+    db: State<'_, Database>,
+    question_id: QuestionId,
+    flagged: bool,
+) -> AppResult<()> {
+    db.with(|conn| answers::set_flag(conn, &question_id, flagged))
 }
 
 /// Toggles an option's elimination.

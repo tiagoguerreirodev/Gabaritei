@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_initial.sql"),
     include_str!("../migrations/0002_tags_on_collections_and_image_alt.sql"),
     include_str!("../migrations/0003_filter_attempts.sql"),
+    include_str!("../migrations/0004_standalone_answers.sql"),
 ];
 
 /// Schema version this build of the app expects.
@@ -225,6 +226,7 @@ mod tests {
     use serde_json::json;
 
     const TABLES: &[&str] = &[
+        "answers",
         "attempts",
         "collection_items",
         "collections",
@@ -502,7 +504,7 @@ mod tests {
 
         migrate(&mut conn, MIGRATIONS).unwrap();
 
-        assert_eq!(user_version(&conn).unwrap(), 3);
+        assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION);
         let responses: i64 = conn
             .query_row("SELECT COUNT(*) FROM responses", [], |r| r.get(0))
             .unwrap();
@@ -523,6 +525,68 @@ mod tests {
             [],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn migration_4_turns_responses_into_answers() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure(&conn).unwrap();
+        migrate(&mut conn, &MIGRATIONS[..3]).unwrap();
+        for id in ["q1", "q2", "q3", "q4"] {
+            insert_question(&conn, id).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO attempts (id, source_kind, feedback_mode, started_at, finished_at)
+             VALUES ('a1', 'topic', 'exam', '2026-11-01T00:00:00Z', '2026-11-01T01:00:00Z');
+             INSERT INTO attempts (id, source_kind, feedback_mode, started_at)
+             VALUES ('a2', 'topic', 'study', '2026-11-02T00:00:00Z'),
+                    ('a3', 'topic', 'exam', '2026-11-03T00:00:00Z');
+             INSERT INTO responses
+                 (attempt_id, position, question_id, snapshot, choice, flagged, revealed_at, answered_at)
+             VALUES
+                 ('a1', 0, 'q1', '{}', 'A', 0, NULL, '2026-11-01T00:10:00Z'),
+                 ('a1', 1, 'q2', '{}', NULL, 1, NULL, NULL),
+                 ('a1', 2, 'q3', '{}', 'B', 0, NULL, NULL),
+                 ('a2', 0, 'q1', '{}', 'C', 0, '2026-11-02T00:05:00Z', '2026-11-02T00:05:00Z'),
+                 ('a3', 0, 'q4', '{}', 'D', 1, NULL, '2026-11-03T00:01:00Z');",
+        )
+        .unwrap();
+
+        migrate(&mut conn, MIGRATIONS).unwrap();
+
+        let answers: Vec<(String, String, String)> = conn
+            .prepare("SELECT question_id, choice, answered_at FROM answers ORDER BY answered_at")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let expected = [
+            ("q1", "A", "2026-11-01T00:10:00Z"),
+            ("q3", "B", "2026-11-01T01:00:00Z"),
+            ("q1", "C", "2026-11-02T00:05:00Z"),
+            ("q4", "D", "2026-11-03T00:01:00Z"),
+        ];
+        assert_eq!(
+            answers,
+            expected.map(|(q, c, t)| (q.to_owned(), c.to_owned(), t.to_owned()))
+        );
+        let ids: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM answers WHERE length(id) = 32 AND id NOT GLOB '*[^0-9a-f]*'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ids, 4);
+        let flagged: Vec<String> = conn
+            .prepare("SELECT id FROM questions WHERE flagged = 1 ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(flagged, ["q2", "q4"]);
     }
 
     #[test]

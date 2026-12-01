@@ -16,6 +16,7 @@ pub(crate) mod explain;
 pub(crate) mod generate;
 pub(crate) mod jobs;
 pub(crate) mod ondemand;
+pub(crate) mod pi_auth;
 mod prompts;
 pub(crate) mod recheck;
 pub(crate) mod remnote_probe;

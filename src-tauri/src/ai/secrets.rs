@@ -9,6 +9,7 @@ use crate::error::{AppError, AppResult};
 
 const SERVICE: &str = "gabaritei";
 const REMNOTE_TOKEN: &str = "remnote-token";
+const CHATGPT_LOGIN: &str = "chatgpt-login";
 
 /// A place to keep secrets. The app uses the OS keychain; tests use memory.
 pub trait SecretStore: Send + Sync {
@@ -100,5 +101,18 @@ impl Secrets {
             None => self.0.delete(REMNOTE_TOKEN),
         }?;
         Ok(self.remnote_token()?.is_some())
+    }
+
+    /// The ChatGPT sign-in (tokens as JSON), kept by [`super::pi_auth`].
+    pub(super) fn chatgpt_login(&self) -> AppResult<Option<String>> {
+        self.0.get(CHATGPT_LOGIN)
+    }
+
+    pub(super) fn set_chatgpt_login(&self, json: &str) -> AppResult<()> {
+        self.0.set(CHATGPT_LOGIN, json)
+    }
+
+    pub(super) fn clear_chatgpt_login(&self) -> AppResult<()> {
+        self.0.delete(CHATGPT_LOGIN)
     }
 }

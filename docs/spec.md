@@ -210,7 +210,7 @@ That's 11 tables, down from 16.
 ---
 
 ## 6. Explicitly out of scope
-- **Sync and credentials:** GitHub sync (`U-I*`), ChatGPT OAuth and the token vault (`N-B1`'s current form), the legacy HTTP model catalog (`N-B2`; the app reads the catalog through the Codex CLI instead).
+- **Sync and credentials:** GitHub sync (`U-I*`), the legacy HTTP model catalog (`N-B2`; the app reads the catalog through the Codex CLI instead). ChatGPT sign-in is **in scope, for Pi only** (owner-approved 2026-12-01): OAuth with PKCE, tokens in the OS keychain, no token vault in SQLite.
 - **AI plumbing:** the in-app tool loop, the PDF extractor, the website-fetch allowlist tool, bank reuse (`U-A1`), the jobs log (`U-A2`).
 - **Study features:** essays and AI grading (`O-G*`), the timer and exam mode (`O-D1`, `O-D2`), the syllabus, taxonomy merges.
 - **Legacy and distribution:** legacy collection cards, the C# launcher, release scripts, Electron test scripts.

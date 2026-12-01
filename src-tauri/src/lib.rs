@@ -103,6 +103,10 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::save_ai_settings,
             commands::set_remnote_token,
             commands::cli_test,
+            commands::pi_logged_in,
+            commands::pi_login,
+            commands::pi_login_cancel,
+            commands::pi_logout,
             commands::remnote_test,
             commands::generation_start,
             commands::blind_check_start,
@@ -197,6 +201,7 @@ fn manage_services<R: Runtime>(app: &App<R>, database: db::Database, paths: path
     ]));
     app.manage(ai::jobs::GenerationManager::default());
     app.manage(ai::ondemand::OnDemand::default());
+    app.manage(ai::pi_auth::LoginControl::default());
 }
 
 fn cleanup_restored_data(conn: &rusqlite::Connection) -> AppResult<()> {

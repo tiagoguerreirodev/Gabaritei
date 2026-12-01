@@ -1,20 +1,17 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 import { api } from "../../api";
 import type { FeedbackMode } from "../../bindings/FeedbackMode";
+import type { PageSize } from "../../bindings/PageSize";
 import type { QuestionFilter } from "../../bindings/QuestionFilter";
 import type { SelectionSummary } from "../../bindings/SelectionSummary";
 import type { SessionOrder } from "../../bindings/SessionOrder";
 import type { SessionSource } from "../../bindings/SessionSource";
 import { InlineError, errorMessage } from "../../components/states";
-import { formatNumber, questionCount } from "../../format";
-import {
-  feedbackModes,
-  modeHint,
-  modeLabel,
-  sessionOrderLabels,
-  studyStatusLabels,
-} from "../../labels";
+import { questionCount } from "../../format";
+import { feedbackModes, modeHint, modeLabel, sessionOrderLabels } from "../../labels";
 import { openAttempt } from "../../navigation";
+import Pagination from "../../components/Pagination";
+import { pageSizes } from "./filterUrl";
 
 /** What the filters match (counts only) and the settings to start a session from it. */
 export default function ResultPanel(props: {
@@ -22,11 +19,16 @@ export default function ResultPanel(props: {
   filter: QuestionFilter;
   order: SessionOrder | null;
   mode: FeedbackMode;
+  page: number;
+  perPage: PageSize;
+  /** Chosen by Banco and kept in the URL; every page of one order uses the same seed. */
+  seed: number;
   onOrder: (order: SessionOrder) => void;
   onMode: (mode: FeedbackMode) => void;
+  onPage: (page: number) => void;
+  onPerPage: (perPage: PageSize) => void;
 }) {
   const [wholeCollection, setWholeCollection] = createSignal(true);
-  const [enteredCount, setEnteredCount] = createSignal<number>();
   const [busy, setBusy] = createSignal(false);
   const [startError, setStartError] = createSignal<string>();
 
@@ -41,19 +43,14 @@ export default function ResultPanel(props: {
     return props.order && allowed.includes(props.order) ? props.order : allowed[0];
   };
 
-  const [limits] = createResource(available, (count) =>
-    count > 0 ? api.questionCountLimits({ kind: "selection", available: count }) : undefined,
-  );
   const [openAttemptId] = createResource(
     () => (startsWholeCollection() ? props.filter.collectionId : null),
     async (id) => (await api.collection(id)).attempts.find((a) => a.finishedAt === null)?.id,
   );
 
-  const count = () => enteredCount() ?? limits()?.initial ?? 0;
-  const countValid = () => {
-    const range = limits.error ? undefined : limits();
-    return !!range && Number.isInteger(count()) && count() >= range.min && count() <= range.max;
-  };
+  const pages = () =>
+    props.summary.pagesBySize.find((entry) => entry.perPage === props.perPage)?.pages ?? 0;
+  const pageValid = () => props.page >= 1 && props.page <= pages();
   const continuing = () => (startsWholeCollection() ? openAttemptId() : undefined);
   const blockedReason = () => {
     if (continuing()) return undefined;
@@ -62,14 +59,19 @@ export default function ResultPanel(props: {
     return undefined;
   };
   const canStart = () =>
-    !busy() && !blockedReason() && (startsWholeCollection() || (countValid() && !!order()));
+    !busy() && !blockedReason() && (startsWholeCollection() || (pageValid() && !!order()));
 
   const source = (): SessionSource | undefined => {
     const { collectionId } = props.filter;
     if (startsWholeCollection() && collectionId) return { kind: "collection", collectionId };
     const chosenOrder = order();
     return chosenOrder
-      ? { kind: "filter", filter: props.filter, count: count(), order: chosenOrder }
+      ? {
+          kind: "filter",
+          filter: props.filter,
+          order: chosenOrder,
+          page: { page: props.page, perPage: props.perPage, seed: props.seed },
+        }
       : undefined;
   };
 
@@ -91,125 +93,99 @@ export default function ResultPanel(props: {
   };
 
   return (
-    <section class="card result-panel" aria-label="Resultado">
-      <div>
-        <p class="result-count" aria-live="polite">
-          {questionCount(props.summary.matching)}
-        </p>
-        <Show when={props.summary.inOpenAttempt > 0}>
-          <p class="result-note">
-            {formatNumber(props.summary.inOpenAttempt)} em tentativa aberta ficam de fora.
+    <>
+      <section class="card result-panel" aria-label="Resultado">
+        <div>
+          <p class="result-count" aria-live="polite">
+            {questionCount(props.summary.matching)}
           </p>
-        </Show>
-      </div>
-      <ul class="breakdown" aria-label="Por área e status">
-        <For each={props.summary.byArea}>
-          {(area) => (
-            <li class="card card-compact stat">
-              <span class="stat-name">{area.area}</span>
-              <span class="stat-value">{formatNumber(area.questions)}</span>
-            </li>
-          )}
-        </For>
-        <For each={props.summary.byStatus}>
-          {(status) => (
-            <li class="card card-compact stat">
-              <span class="stat-name">{studyStatusLabels[status.status]}</span>
-              <span class="stat-value">{formatNumber(status.questions)}</span>
-            </li>
-          )}
-        </For>
-      </ul>
-      <form
-        class="result-settings"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canStart() || continuing()) void start();
-        }}
-      >
-        <Show when={onlyCollection()}>
-          <fieldset class="radio-row">
-            <legend>Questões</legend>
-            <label>
-              <input
-                type="radio"
-                name="collection-scope"
-                checked={wholeCollection()}
-                onChange={() => setWholeCollection(true)}
-              />
-              Todas as questões do caderno
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="collection-scope"
-                checked={!wholeCollection()}
-                onChange={() => setWholeCollection(false)}
-              />
-              Escolher quantas
-            </label>
-          </fieldset>
-        </Show>
-        <Show when={!startsWholeCollection() && available() > 0}>
-          <div class="form-row">
-            <label class="field">
-              <span class="field-label">Quantas</span>
-              <input
-                class="input"
-                type="number"
-                min={limits()?.min}
-                max={limits()?.max}
-                step="1"
-                value={count()}
-                aria-invalid={!countValid()}
-                onInput={(event) => setEnteredCount(Number(event.currentTarget.value))}
-              />
-              <Show when={limits()}>
-                {(range) => (
-                  <span class="field-hint">
-                    De {range().min} a {range().max}.
-                  </span>
-                )}
-              </Show>
-            </label>
-            <label class="field">
-              <span class="field-label">Ordem</span>
-              <select
-                class="input"
-                value={order()}
-                onChange={(event) => props.onOrder(event.currentTarget.value as SessionOrder)}
-              >
-                <For each={props.summary.allowedOrders}>
-                  {(allowed) => <option value={allowed}>{sessionOrderLabels[allowed]}</option>}
-                </For>
-              </select>
-            </label>
-          </div>
-        </Show>
-        <fieldset class="radio-row">
-          <legend>Modo</legend>
-          <For each={feedbackModes}>
-            {(mode) => (
-              <label title={modeHint[mode]}>
+        </div>
+        <form
+          class="result-settings"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canStart() || continuing()) void start();
+          }}
+        >
+          <Show when={onlyCollection()}>
+            <fieldset class="radio-row">
+              <legend>Questões</legend>
+              <label>
                 <input
                   type="radio"
-                  name="feedback-mode"
-                  checked={props.mode === mode}
-                  onChange={() => props.onMode(mode)}
+                  name="collection-scope"
+                  checked={wholeCollection()}
+                  onChange={() => setWholeCollection(true)}
                 />
-                {modeLabel[mode]}
+                Todas as questões do caderno
               </label>
-            )}
-          </For>
-        </fieldset>
-        <Show when={blockedReason()}>{(reason) => <p class="result-note">{reason()}</p>}</Show>
-        <Show when={startError()}>{(message) => <InlineError>{message()}</InlineError>}</Show>
-        <div class="result-actions">
-          <button type="submit" class="btn btn-primary" disabled={!canStart() && !continuing()}>
-            {continuing() ? "Continuar" : "Resolver estas"}
-          </button>
-        </div>
-      </form>
-    </section>
+              <label>
+                <input
+                  type="radio"
+                  name="collection-scope"
+                  checked={!wholeCollection()}
+                  onChange={() => setWholeCollection(false)}
+                />
+                Escolher uma página
+              </label>
+            </fieldset>
+          </Show>
+          <Show when={!startsWholeCollection() && available() > 0}>
+            <div class="form-row">
+              <label class="field">
+                <span class="field-label">Ordem</span>
+                <select
+                  class="input"
+                  value={order()}
+                  onChange={(event) => props.onOrder(event.currentTarget.value as SessionOrder)}
+                >
+                  <For each={props.summary.allowedOrders}>
+                    {(allowed) => <option value={allowed}>{sessionOrderLabels[allowed]}</option>}
+                  </For>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Por página</span>
+                <select
+                  class="input"
+                  value={props.perPage}
+                  onChange={(event) =>
+                    props.onPerPage(Number(event.currentTarget.value) as PageSize)
+                  }
+                >
+                  <For each={pageSizes}>{(size) => <option value={size}>{size}</option>}</For>
+                </select>
+              </label>
+            </div>
+          </Show>
+          <fieldset class="radio-row">
+            <legend>Modo</legend>
+            <For each={feedbackModes}>
+              {(mode) => (
+                <label title={modeHint[mode]}>
+                  <input
+                    type="radio"
+                    name="feedback-mode"
+                    checked={props.mode === mode}
+                    onChange={() => props.onMode(mode)}
+                  />
+                  {modeLabel[mode]}
+                </label>
+              )}
+            </For>
+          </fieldset>
+          <Show when={blockedReason()}>{(reason) => <p class="result-note">{reason()}</p>}</Show>
+          <Show when={startError()}>{(message) => <InlineError>{message()}</InlineError>}</Show>
+          <div class="result-actions">
+            <button type="submit" class="btn btn-primary" disabled={!canStart() && !continuing()}>
+              {continuing() ? "Continuar" : "Filtrar"}
+            </button>
+          </div>
+        </form>
+      </section>
+      <Show when={!startsWholeCollection()}>
+        <Pagination page={props.page} pages={pages()} onPage={props.onPage} />
+      </Show>
+    </>
   );
 }

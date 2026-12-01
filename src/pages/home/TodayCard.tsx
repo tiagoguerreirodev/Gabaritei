@@ -25,10 +25,10 @@ export default function TodayCard(props: { action: TodayAction }) {
               <button
                 type="button"
                 class="btn btn-primary"
-                aria-label={`Retomar ${attempt.title}`}
+                aria-label={`Continuar ${attempt.title}`}
                 onClick={() => openAttempt(attempt.id)}
               >
-                Retomar
+                Continuar
               </button>
             </>
           )}
@@ -42,7 +42,7 @@ export default function TodayCard(props: { action: TodayAction }) {
               </h2>
               <p class="muted">Revise agora para fixar o que já estudou.</p>
               <A class="btn btn-primary" href={bancoPath(presets.reviews)}>
-                Fazer revisões
+                Revisar agora
               </A>
             </>
           )}
@@ -60,7 +60,7 @@ export default function TodayCard(props: { action: TodayAction }) {
                 class="btn btn-primary"
                 href={bancoPath({ filter: { ...emptyFilter, topicIds: [topic.topicId] } })}
               >
-                Treinar assunto
+                Treinar
               </A>
             </>
           )}
@@ -70,7 +70,7 @@ export default function TodayCard(props: { action: TodayAction }) {
           <h2 id="today-title">Nenhuma tentativa finalizada ainda.</h2>
           <p class="muted">Comece um caderno ou um assunto no Banco.</p>
           <A class="btn btn-primary" href="/banco">
-            Ir para o Banco
+            Começar no Banco
           </A>
         </Match>
       </Switch>

@@ -57,7 +57,7 @@ export default function RemNoteSection(props: {
   const toolNames = () => [...new Set([...props.remnote.tools, ...(result()?.tools ?? [])])].sort();
 
   return (
-    <section class="card" aria-labelledby="remnote-title">
+    <section class="card card-wide" aria-labelledby="remnote-title">
       <h2 id="remnote-title">RemNote</h2>
       <p class="muted">
         Deixa a IA consultar suas anotações do RemNote ao gerar questões. Só ferramentas de leitura

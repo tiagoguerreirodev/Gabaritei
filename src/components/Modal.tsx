@@ -50,7 +50,7 @@ export default function Modal(props: {
               aria-label="Fechar"
               onClick={() => props.onClose()}
             >
-              ×
+              ✕
             </button>
           </header>
           <div class="modal-body">{props.children}</div>

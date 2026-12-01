@@ -12,9 +12,7 @@ import type { Catalog } from "./bindings/Catalog";
 import type { AiSettingsInput } from "./bindings/AiSettingsInput";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { Appearance } from "./bindings/Appearance";
-import type { AttemptClosing } from "./bindings/AttemptClosing";
 import type { AnswerResult } from "./bindings/AnswerResult";
-import type { AttemptView } from "./bindings/AttemptView";
 import type { BackupInfo } from "./bindings/BackupInfo";
 import type { BackupStatus } from "./bindings/BackupStatus";
 import type { RelocateOutcome } from "./bindings/RelocateOutcome";
@@ -27,9 +25,6 @@ import type { GenerateRequest } from "./bindings/GenerateRequest";
 import type { GenerationStatus } from "./bindings/GenerationStatus";
 import type { DraftListItem } from "./bindings/DraftListItem";
 import type { DraftSummary } from "./bindings/DraftSummary";
-import type { ActiveAttempt } from "./bindings/ActiveAttempt";
-import type { HistoryPage } from "./bindings/HistoryPage";
-import type { HistoryQuery } from "./bindings/HistoryQuery";
 import type { HomeSummary } from "./bindings/HomeSummary";
 import type { ImportAllOutcome } from "./bindings/ImportAllOutcome";
 import type { ImportMode } from "./bindings/ImportMode";
@@ -40,11 +35,9 @@ import type { OpenableFolder } from "./bindings/OpenableFolder";
 import type { Performance } from "./bindings/Performance";
 import type { PerformanceQuery } from "./bindings/PerformanceQuery";
 import type { RemNoteTest } from "./bindings/RemNoteTest";
-import type { RecheckView } from "./bindings/RecheckView";
 import type { RoleChange } from "./bindings/RoleChange";
 import type { RoleConfig } from "./bindings/RoleConfig";
 import type { RoleOptions } from "./bindings/RoleOptions";
-import type { SessionStart } from "./bindings/SessionStart";
 import type { TopicPath } from "./bindings/TopicPath";
 import type { CountLimits } from "./bindings/CountLimits";
 import type { CountContext } from "./bindings/CountContext";
@@ -103,27 +96,15 @@ export const api = {
     call<SelectionSummary>("selection_summary", { filter }),
   /** One page of collections matching the search and filters. */
   collections: (query: CollectionQuery) => call<CollectionPage>("collections", { query }),
-  /** One collection with its attempts. */
+  /** One collection. */
   collection: (id: string) => call<CollectionDetail>("collection", { id }),
-  /** Home page: summary numbers, attempts to resume, due reviews and pending drafts. */
+  /** Home page: summary numbers and pending drafts. */
   home: () => call<HomeSummary>("home"),
-  /** Unfinished attempts, newest first. Counts only. */
-  activeAttempts: () => call<ActiveAttempt[]>("active_attempts"),
-  /** One page of finished attempts, with scores from the current keys. */
-  attemptClosing: (id: string) => call<AttemptClosing>("attempt_closing", { id }),
-  attemptHistory: (query: HistoryQuery) => call<HistoryPage>("attempt_history", { query }),
   /** Topic strength, weekly trend and filter options. */
   performance: (query: PerformanceQuery) => call<Performance>("performance", { query }),
   /** Asks where to save the performance table as CSV and writes it. `false` if cancelled. */
   exportPerformanceCsv: (query: PerformanceQuery) =>
     call<boolean>("export_performance_csv", { query }),
-  /** Starts a session; fails if the collection already has an unfinished attempt. */
-  sessionStart: (request: SessionStart) => call<AttemptView>("session_start", { request }),
-  /** An attempt; keys and explanations appear only for revealed questions. */
-  attempt: (id: string) => call<AttemptView>("attempt", { id }),
-  /** Chooses an option, or clears the choice with `null`. */
-  answer: (attemptId: string, position: number, optionId: string | null) =>
-    call<AttemptView>("answer", { attemptId, position, optionId }),
   /** Answers a question on its own; the reply carries the revealed key. */
   answerQuestion: (questionId: string, choice: string) =>
     call<AnswerResult>("answer_question", { questionId, choice }),
@@ -134,23 +115,6 @@ export const api = {
   /** Sets or clears a question's flag. */
   setQuestionFlag: (questionId: string, flagged: boolean) =>
     call<void>("set_question_flag", { questionId, flagged }),
-  /** Toggles an option's elimination. */
-  eliminate: (attemptId: string, position: number, optionId: string) =>
-    call<AttemptView>("eliminate", { attemptId, position, optionId }),
-  /** Sets or clears a question's flag. */
-  flag: (attemptId: string, position: number, flagged: boolean) =>
-    call<AttemptView>("flag", { attemptId, position, flagged }),
-  /** Finishes the attempt; `revision` must be the latest one seen. */
-  finish: (attemptId: string, revision: number) =>
-    call<AttemptView>("finish", { attemptId, revision }),
-  /** Annuls a revealed question: it leaves every score until restored. */
-  annul: (attemptId: string, position: number) =>
-    call<AttemptView>("annul", { attemptId, position }),
-  /** Restores an annulled question to every score. */
-  unannul: (attemptId: string, position: number) =>
-    call<AttemptView>("unannul", { attemptId, position }),
-  /** Deletes an unfinished attempt. */
-  abandon: (attemptId: string) => call<null>("abandon", { attemptId }),
   /** Backup folder, the backups that exist (newest first) and the last backup failure. */
   backupStatus: () => call<BackupStatus>("backup_status"),
   /** The app data folder (database and images), to show in Configurações → Dados. */
@@ -218,18 +182,6 @@ export const api = {
       return () => undefined;
     }
   },
-  /** Asks the AI whether the key of a revealed question is right. Waits for the answer. */
-  recheckAsk: (attemptId: string, position: number) =>
-    call<RecheckView>("recheck_ask", { attemptId, position }),
-  /** Applies the key the AI proposed (after the user confirmed); past attempts are re-scored. */
-  recheckApply: (attemptId: string, position: number) =>
-    call<AttemptView>("recheck_apply", { attemptId, position }),
-  /** Drops the AI's proposal and keeps the current key. */
-  recheckDismiss: (attemptId: string, position: number) =>
-    call<null>("recheck_dismiss", { attemptId, position }),
-  /** Writes the missing explanation of a revealed question with the AI. Waits for the answer. */
-  explainAsk: (attemptId: string, position: number) =>
-    call<AttemptView>("explain_ask", { attemptId, position }),
   /** Cancels the on-demand AI request that is running. */
   aiRequestCancel: () => call<boolean>("ai_request_cancel"),
   /** Runs the blind check again on a draft whose check failed (same background slot). */

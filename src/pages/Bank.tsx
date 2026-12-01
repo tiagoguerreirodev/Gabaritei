@@ -1,9 +1,7 @@
 import { A, useSearchParams } from "@solidjs/router";
 import { For, Show, createEffect, createMemo, createResource } from "solid-js";
 import { api } from "../api";
-import type { FeedbackMode } from "../bindings/FeedbackMode";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
-import type { SessionOrder } from "../bindings/SessionOrder";
 import type { TopicTree } from "../bindings/TopicTree";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
@@ -23,7 +21,7 @@ const presetButtons = [
   { label: "Caderno de erros", preset: presets.errors },
 ];
 
-/** Choose questions by topic, status and caderno, see the counts, and start a session. */
+/** Choose questions by topic, status and caderno and see the counts. */
 export default function Bank() {
   const [params, setParams] = useSearchParams<BancoParams>();
   const state = createMemo(() => parseBanco(params));
@@ -148,11 +146,9 @@ export default function Bank() {
                     scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
                     statuses={state().filter.statuses}
                     collectionId={state().filter.collectionId}
-                    attemptId={state().filter.attemptId}
                     onScope={(chosen) => updateScope(loaded(), chosen)}
                     onStatuses={(statuses) => updateFilter({ statuses })}
                     onCollection={(collectionId) => updateFilter({ collectionId })}
-                    onClearAttempt={() => updateFilter({ attemptId: null })}
                     onClear={clearFilters}
                   />
                 </Show>
@@ -183,19 +179,7 @@ export default function Bank() {
                       </div>
                     }
                   >
-                    <ResultPanel
-                      summary={loadedSummary()}
-                      filter={backendFilter() ?? state().filter}
-                      order={state().order}
-                      mode={state().mode}
-                      page={state().page}
-                      perPage={state().perPage}
-                      seed={state().seed ?? 0}
-                      onPage={(page) => update({ page })}
-                      onPerPage={(perPage) => update({ perPage })}
-                      onOrder={(order: SessionOrder) => update({ order })}
-                      onMode={(mode: FeedbackMode) => update({ mode })}
-                    />
+                    <ResultPanel summary={loadedSummary()} />
                   </Show>
                 )}
               </ResourceView>

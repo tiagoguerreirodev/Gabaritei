@@ -4,7 +4,6 @@ import type { FeedbackMode } from "./bindings/FeedbackMode";
 import type { Outcome } from "./bindings/Outcome";
 import type { ResponseView } from "./bindings/ResponseView";
 import type { Role } from "./bindings/Role";
-import type { SessionOrder } from "./bindings/SessionOrder";
 import type { StudyStatus } from "./bindings/StudyStatus";
 
 export const agentLabels: Record<Agent, string> = {
@@ -52,11 +51,6 @@ export const questionTypeLabel: Record<ResponseView["type"], string> = {
   boolean: "Certo/Errado",
 };
 
-export const modeHint: Record<FeedbackMode, string> = {
-  study: "Mostra o gabarito e a explicação logo após cada resposta.",
-  exam: "Mostra o gabarito e as explicações só ao finalizar.",
-};
-
 const outcomeLabels: Record<Outcome, { singular: string; plural: string }> = {
   correct: { singular: "certa", plural: "certas" },
   wrong: { singular: "errada", plural: "erradas" },
@@ -81,11 +75,4 @@ export const studyStatusLabels: Record<StudyStatus, string> = {
   blank: "Em branco",
   due: "Revisão vencida",
   flagged: "Sinalizadas",
-};
-
-export const sessionOrderLabels: Record<SessionOrder, string> = {
-  unseenFirst: "Não vistas primeiro",
-  random: "Aleatória",
-  dueFirst: "Revisões primeiro",
-  recentErrorsFirst: "Mais recentes primeiro",
 };

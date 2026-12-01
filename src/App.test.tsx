@@ -46,13 +46,7 @@ describe("App shell", () => {
   it("lists the main destinations and settings in the sidebar, in pt-BR", () => {
     render(() => <App />);
 
-    expect(linkLabels("Menu principal")).toEqual([
-      "Início",
-      "Banco",
-      "Gerar",
-      "Desempenho",
-      "Histórico",
-    ]);
+    expect(linkLabels("Menu principal")).toEqual(["Início", "Banco", "Gerar", "Desempenho"]);
     expect(linkLabels("Menu secundário")).toEqual(["Configurações"]);
   });
 
@@ -78,9 +72,12 @@ describe("App shell", () => {
     window.location.hash = "#/revisar-pacote";
     expect(await screen.findByRole("heading", { level: 1, name: "Revisar pacote" })).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Gerar" }));
+  });
 
-    window.location.hash = "#/resolver";
-    expect(await screen.findByRole("heading", { level: 1, name: "Resolver" })).toBeVisible();
+  it("old resolver links land on Banco", async () => {
+    window.location.hash = "#/resolver/abc";
+    render(() => <App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Banco" })).toBeVisible();
   });
 
   it("offers a skip link that moves focus to the page content", async () => {

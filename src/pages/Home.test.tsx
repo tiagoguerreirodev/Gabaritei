@@ -3,20 +3,9 @@ import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ActiveAttempt } from "../bindings/ActiveAttempt";
 import type { HomeSummary } from "../bindings/HomeSummary";
 import { emptyHome, stats } from "../test/fixtures";
 import Home from "./Home";
-
-const openAttempt: ActiveAttempt = {
-  id: "att-7",
-  title: "Direito › Constitucional › Controle",
-  sourceKind: "topic",
-  feedbackMode: "exam",
-  startedAt: "2026-11-19T12:00:00.000Z",
-  answered: 4,
-  total: 10,
-};
 
 const summary: HomeSummary = {
   questions: 9368,
@@ -34,9 +23,9 @@ const summary: HomeSummary = {
     stats: stats(1, 4, 0, 12),
     trend: [],
   },
-  activeAttempts: [openAttempt],
-  dueReviews: 3,
-  dueInOpenAttempt: 2,
+  activeAttempts: [],
+  dueReviews: 0,
+  dueInOpenAttempt: 0,
   draftsWaiting: 2,
   firstSteps: [],
 };
@@ -97,65 +86,13 @@ describe("Início", () => {
     expect(names).toEqual(["Português20%", "Direito70%"]);
 
     const waiting = screen.getByRole("heading", { name: "Aguardando você" }).parentElement!;
-    expect(within(waiting).getByRole("link", { name: "Revisões pendentes" })).toHaveAttribute(
-      "href",
-      "#/banco?status=due,wrong&ordem=dueFirst",
-    );
-    expect(
-      within(waiting).getByRole("link", { name: "Revisões pendentes" }).parentElement,
-    ).toHaveTextContent("3 · 2 em tentativa aberta");
     expect(
       within(waiting).getByRole("link", { name: "Pacotes para revisar" }).parentElement,
     ).toHaveTextContent("2");
   });
 
-  it("orders the sections: waiting, achievement per area, other open attempts", async () => {
-    const older = { ...openAttempt, id: "att-5", title: "Caderno antigo" };
-    backend({ ...summary, activeAttempts: [...summary.activeAttempts, older] });
-    renderHome();
-
-    await screen.findByRole("region", { name: "Outras tentativas em andamento" });
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.slice(-3)).toEqual([
-      "Aguardando você",
-      "Aproveitamento por área",
-      "Outras tentativas em andamento",
-    ]);
-  });
-
-  it("puts resuming the newest open attempt first and lists the others below", async () => {
-    const older = { ...openAttempt, id: "att-5", title: "Caderno antigo" };
-    backend({ ...summary, activeAttempts: [...summary.activeAttempts, older] });
-    const user = userEvent.setup();
-    renderHome();
-
-    const today = within(await screen.findByRole("region", { name: openAttempt.title }));
-    expect(today.getByText("Continue de onde parou")).toBeVisible();
-    expect(today.getByText(/Simulado · 4 de 10 respondidas/)).toBeVisible();
-    const others = within(screen.getByRole("region", { name: "Outras tentativas em andamento" }));
-    expect(others.getByRole("button", { name: "Continuar Caderno antigo" })).toBeVisible();
-    expect(others.queryByText(openAttempt.title)).toBeNull();
-
-    await user.click(
-      today.getByRole("button", { name: "Continuar Direito › Constitucional › Controle" }),
-    );
-    expect(window.location.hash).toBe("#/resolver?tentativa=att-7");
-  });
-
-  it("without an open attempt, offers the due reviews", async () => {
-    backend({ ...summary, activeAttempts: [], dueInOpenAttempt: 0 });
-    renderHome();
-
-    const today = within(await screen.findByRole("region", { name: "3 revisões pendentes" }));
-    expect(screen.queryByRole("region", { name: "Outras tentativas em andamento" })).toBeNull();
-    expect(today.getByRole("link", { name: "Revisar agora" })).toHaveAttribute(
-      "href",
-      "#/banco?status=due,wrong&ordem=dueFirst",
-    );
-  });
-
-  it("with nothing open or due, trains the weakest topic", async () => {
-    backend({ ...summary, activeAttempts: [], dueReviews: 0, dueInOpenAttempt: 0 });
+  it("trains the weakest topic", async () => {
+    backend(summary);
     renderHome();
 
     const today = within(await screen.findByRole("region", { name: "Crase" }));
@@ -193,7 +130,7 @@ describe("Início", () => {
       "href",
       "#/revisar-pacote",
     );
-    const mainAction = screen.getByRole("heading", { name: /nenhuma tentativa/i });
+    const mainAction = screen.getByRole("heading", { name: /nenhuma questão respondida/i });
     expect(heading.compareDocumentPosition(mainAction)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
@@ -206,22 +143,11 @@ describe("Início", () => {
   });
 
   it("hides what waits when nothing does", async () => {
-    backend({ ...summary, dueReviews: 0, dueInOpenAttempt: 0, draftsWaiting: 0 });
+    backend({ ...summary, draftsWaiting: 0 });
     renderHome();
 
     await screen.findByRole("list", { name: "Resumo" });
     expect(screen.queryByRole("heading", { name: "Aguardando você" })).toBeNull();
-  });
-
-  it("shows only the waiting items with a count", async () => {
-    backend({ ...summary, draftsWaiting: 0 });
-    renderHome();
-
-    const waiting = within(
-      (await screen.findByRole("heading", { name: "Aguardando você" })).parentElement!,
-    );
-    expect(waiting.getByRole("link", { name: "Revisões pendentes" })).toBeVisible();
-    expect(waiting.queryByRole("link", { name: "Pacotes para revisar" })).toBeNull();
   });
 
   it("refreshes after the first-run legacy import", async () => {
@@ -269,7 +195,7 @@ describe("Início", () => {
     ));
 
     const today = within(
-      await screen.findByRole("region", { name: "Nenhuma tentativa finalizada ainda." }),
+      await screen.findByRole("region", { name: "Nenhuma questão respondida ainda." }),
     );
     expect(today.getByRole("link", { name: "Começar no Banco" })).toHaveAttribute(
       "href",

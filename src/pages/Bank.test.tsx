@@ -41,7 +41,7 @@ beforeEach(() => {
 
 describe("Banco", () => {
   it("restores_filters_from_the_url", async () => {
-    window.location.hash = "#/?status=wrong&assuntos=2&ordem=random&modo=exam";
+    window.location.hash = "#/?status=wrong&assuntos=2&ordem=random";
     const filters = backend();
     renderBank();
     await screen.findByText("140 questões");
@@ -55,7 +55,6 @@ describe("Banco", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("radio", { name: "Simulado" })).toBeChecked();
   });
 
   it("checking_a_status_updates_the_url_and_the_summary", async () => {
@@ -83,18 +82,6 @@ describe("Banco", () => {
     renderBank();
     await screen.findByRole("button", { name: /^Erradas/ });
     expect(window.location.hash).toBe(written);
-  });
-
-  it("keeps_the_page_in_the_url_and_returns_to_page_1_when_the_page_size_changes", async () => {
-    window.location.hash = "#/?pagina=3&semente=42";
-    backend();
-    renderBank();
-    const pagination = await screen.findByRole("navigation", { name: "Paginação" });
-    expect(pagination).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "3" })).toHaveAttribute("aria-current", "page");
-    await userEvent.selectOptions(screen.getByLabelText("Por página"), "10");
-    await waitFor(() => expect(window.location.hash).not.toMatch(/[?&]pagina=/));
-    expect(window.location.hash).toContain("porpagina=10");
   });
 
   it("returns_to_page_1_when_a_filter_changes", async () => {

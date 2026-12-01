@@ -161,28 +161,19 @@ describe("CollectionMenu", () => {
 });
 
 describe("ActiveFilters", () => {
-  const renderChips = (props: {
-    statuses?: ("blank" | "due" | "wrong")[];
-    attemptId?: string | null;
-  }) => {
+  const renderChips = (props: { statuses?: ("blank" | "due" | "wrong")[] }) => {
     const handlers = {
       onScope: vi.fn(),
       onStatuses: vi.fn(),
       onCollection: vi.fn(),
-      onClearAttempt: vi.fn(),
       onClear: vi.fn(),
     };
-    mockIPC((command, args) => {
-      if (command === "attempt")
-        return { id: (args as { id: string }).id, title: "Revisões de hoje" };
-    });
     render(() => (
       <ActiveFilters
         tree={tree}
         scope={{ areas: ["Direito"], matters: [], topicIds: [] }}
         statuses={props.statuses ?? []}
         collectionId={null}
-        attemptId={props.attemptId ?? null}
         {...handlers}
       />
     ));
@@ -199,13 +190,6 @@ describe("ActiveFilters", () => {
     const { onScope } = renderChips({});
     await userEvent.click(screen.getByRole("button", { name: "Remover Direito" }));
     expect(onScope).toHaveBeenCalledWith({ areas: [], matters: [], topicIds: [] });
-  });
-
-  it("shows_the_attempt_filter_only_as_a_chip", async () => {
-    const { onClearAttempt } = renderChips({ attemptId: "a-1" });
-    expect(await screen.findByText("Questões de: Revisões de hoje")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remover tentativa" }));
-    expect(onClearAttempt).toHaveBeenCalled();
   });
 
   it("clear_filters_is_the_last_control", async () => {

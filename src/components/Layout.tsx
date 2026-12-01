@@ -11,7 +11,6 @@ import {
 } from "solid-js";
 import { api } from "../api";
 import { createMediaQuery } from "../mediaQuery";
-import { focusMode } from "../focusMode";
 import { routes, type AppRoute } from "../routes";
 import { waitingDrafts, watchGeneration } from "../generation";
 import GenerationBanner from "./GenerationBanner";
@@ -84,15 +83,11 @@ export default function Layout(props: ParentProps) {
   );
 
   return (
-    <div
-      class="shell"
-      data-nav={iconOnly() ? "collapsed" : undefined}
-      classList={{ "focus-mode": focusMode() }}
-    >
+    <div class="shell" data-nav={iconOnly() ? "collapsed" : undefined}>
       <button type="button" class="skip-link" onClick={() => main?.focus()}>
         Ir para o conteúdo
       </button>
-      <aside class="nav" hidden={focusMode()}>
+      <aside class="nav">
         <div class="nav-brand">
           <span class="nav-brand-name">Gabaritei</span>
           <Show when={!narrow()}>

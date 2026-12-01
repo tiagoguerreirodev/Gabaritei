@@ -228,3 +228,17 @@ fn restore_refuses_an_unknown_answer() {
     assert_eq!(error.to_string(), "Resposta não encontrada.");
     assert!(question_annulled(&db, &q));
 }
+
+#[test]
+fn annul_refuses_a_question_held_by_an_open_exam() {
+    let (db, q) = bank();
+    let (_, wrong) = key_and_wrong(&db, &q);
+    let stored = db.with(|c| answer(c, &q, &wrong, T0)).unwrap();
+    put_in_attempt(&db, &q, "exam", None);
+    let error = db.with(|c| annul(c, &stored.id, T1)).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Esta questão está em um simulado em andamento. Responda por lá."
+    );
+    assert!(!question_annulled(&db, &q));
+}

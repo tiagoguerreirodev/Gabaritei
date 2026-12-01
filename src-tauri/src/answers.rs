@@ -58,11 +58,7 @@ pub fn answer(
     if !options.iter().any(|option| option.id == choice) {
         return Err(AppError::Invalid("Alternativa inválida.".into()));
     }
-    if in_open_exam(conn, question_id)? {
-        return Err(AppError::Invalid(
-            "Esta questão está em um simulado em andamento. Responda por lá.".into(),
-        ));
-    }
+    ensure_not_in_open_exam(conn, question_id)?;
     let id: AnswerId = crate::ids::generate(&mut rand::rng());
     conn.execute(
         "INSERT INTO answers (id, question_id, choice, answered_at) VALUES (?1, ?2, ?3, ?4)",
@@ -143,12 +139,22 @@ fn set_annulled(
     now: &str,
 ) -> AppResult<AnswerResult> {
     let answered = revealed(conn, id)?;
+    ensure_not_in_open_exam(conn, &answered.question_id)?;
     conn.execute(
         "UPDATE questions SET annulled = ?2, updated_at = ?3 WHERE id = ?1",
         params![answered.question_id, annulled, now],
     )?;
     crate::learning::refresh_question(conn, &answered.question_id)?;
     revealed(conn, id)
+}
+
+fn ensure_not_in_open_exam(conn: &Connection, question_id: &QuestionId) -> AppResult<()> {
+    if in_open_exam(conn, question_id)? {
+        return Err(AppError::Invalid(
+            "Esta questão está em um simulado em andamento. Responda por lá.".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Whether an unfinished *Simulado* attempt holds the question: its key stays hidden until the

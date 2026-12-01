@@ -10,8 +10,8 @@ describe("ResultPanel", () => {
     expect(screen.queryByText("Direito")).not.toBeInTheDocument();
   });
 
-  it("shows_no_breakdown_and_no_note_about_open_attempts", () => {
-    render(() => <ResultPanel summary={{ ...summary, inOpenAttempt: 3 }} />);
+  it("shows_no_breakdown", () => {
+    render(() => <ResultPanel summary={summary} />);
     expect(screen.queryByText(/em tentativa aberta ficam de fora/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Por área e status" })).not.toBeInTheDocument();
   });

@@ -2,7 +2,6 @@ use super::*;
 use crate::bank::question::tests::{boolean, multiple};
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
-use crate::selection::{PageRequest, PageSize, QuestionFilter, SessionOrder, StudyStatus};
 use rand::SeedableRng;
 
 const T0: &str = "2026-11-20T10:00:00.000Z";
@@ -518,27 +517,6 @@ fn sessions_keep_boolean_options_in_order() {
     }
 }
 
-/// The first page of twenty.
-fn first_page() -> PageRequest {
-    PageRequest {
-        page: 1,
-        per_page: PageSize::Twenty,
-        seed: 0,
-    }
-}
-
-/// A single-topic Banco session, newest unseen first.
-fn topic_source(topic_id: TopicId) -> SessionSource {
-    SessionSource::Filter {
-        filter: QuestionFilter {
-            topic_ids: vec![topic_id],
-            ..QuestionFilter::default()
-        },
-        order: SessionOrder::UnseenFirst,
-        page: first_page(),
-    }
-}
-
 #[test]
 fn old_source_kinds_still_load_with_their_titles() {
     let (db, _) = bank();
@@ -582,31 +560,8 @@ fn old_source_kinds_still_load_with_their_titles() {
 }
 
 #[test]
-fn empty_sources_are_a_pt_br_error() {
-    let (db, _) = bank();
-    let nothing_due = SessionSource::Filter {
-        filter: QuestionFilter {
-            statuses: vec![StudyStatus::Due],
-            ..QuestionFilter::default()
-        },
-        order: SessionOrder::DueFirst,
-        page: first_page(),
-    };
-    let result = db.transaction(|tx| {
-        start(
-            tx,
-            &SessionStart {
-                source: nothing_due,
-                feedback_mode: FeedbackMode::Exam,
-            },
-            T1,
-            &mut rand::rngs::StdRng::seed_from_u64(5),
-        )
-    });
-    assert_eq!(
-        result.unwrap_err().to_string(),
-        "Não há questões disponíveis para esta sessão."
-    );
+fn a_missing_collection_is_a_pt_br_error() {
+    let db = Database::open_in_memory().unwrap();
     let missing = db.transaction(|tx| {
         start(
             tx,
@@ -697,36 +652,6 @@ fn annulling_rescores_a_finished_attempt() {
 }
 
 #[test]
-fn filter_sessions_skip_annulled_questions() {
-    let (db, mut ids) = bank();
-    let first = finish_exam_with_one_wrong_choice(&db);
-    let (second, _) = annul_wrong_answer_in_study(&db, &first);
-    // Banco sessions leave out the questions of open attempts.
-    db.transaction(|tx| abandon(tx, &second.id)).unwrap();
-    let topic_id: TopicId = db
-        .with(|c| Ok(c.query_row("SELECT id FROM topics", [], |r| r.get(0))?))
-        .unwrap();
-    let topic = db
-        .transaction(|tx| {
-            start(
-                tx,
-                &SessionStart {
-                    source: topic_source(topic_id),
-                    feedback_mode: FeedbackMode::Exam,
-                },
-                T2,
-                &mut rand::rngs::StdRng::seed_from_u64(7),
-            )
-        })
-        .unwrap();
-    ids.retain(|id| id != &first.questions[0].question_id);
-    ids.sort();
-    let mut chosen: Vec<_> = topic.questions.into_iter().map(|q| q.question_id).collect();
-    chosen.sort();
-    assert_eq!(chosen, ids);
-}
-
-#[test]
 fn unannulling_restores_the_original_score() {
     let (db, _) = bank();
     let first = finish_exam_with_one_wrong_choice(&db);
@@ -777,25 +702,8 @@ fn an_answered_exam_question_cannot_be_annulled_before_finish() {
 }
 
 #[test]
-fn active_lists_unfinished_attempts_newest_first_with_counts_only() {
+fn active_lists_unfinished_attempts_with_counts_only() {
     let (db, _) = bank();
-    let topic_id: TopicId = db
-        .with(|c| Ok(c.query_row("SELECT id FROM topics", [], |r| r.get(0))?))
-        .unwrap();
-    let topic = db
-        .transaction(|tx| {
-            start(
-                tx,
-                &SessionStart {
-                    source: topic_source(topic_id),
-                    feedback_mode: FeedbackMode::Study,
-                },
-                T2,
-                &mut rand::rngs::StdRng::seed_from_u64(8),
-            )
-        })
-        .unwrap();
-    // The topic session goes first: a Banco session leaves out questions of open attempts.
     let exam = start_collection(&db, FeedbackMode::Exam);
     let choice = exam.questions[0].options[0].id.clone();
     db.transaction(|tx| answer(tx, &exam.id, 0, Some(&choice), T1))
@@ -818,11 +726,8 @@ fn active_lists_unfinished_attempts_newest_first_with_counts_only() {
         .collect();
     assert_eq!(
         summary,
-        [
-            (&topic.id, "Controle de constitucionalidade", 0, 4),
-            (&exam.id, "Caderno de teste", 1, 4),
-        ],
-        "newest first; the exam counts its answered question but reveals nothing"
+        [(&exam.id, "Caderno de teste", 1, 4),],
+        "the exam counts its answered question but reveals nothing"
     );
     let json = serde_json::to_string(&active).unwrap();
     for secret in [
@@ -879,142 +784,6 @@ fn progress_counts_use_the_saved_choice() {
         })
         .unwrap();
     }
-}
-
-fn start_filter(db: &Database, filter: QuestionFilter) -> AppResult<AttemptView> {
-    db.transaction(|tx| {
-        start(
-            tx,
-            &SessionStart {
-                source: SessionSource::Filter {
-                    filter,
-                    order: SessionOrder::Random,
-                    page: first_page(),
-                },
-                feedback_mode: FeedbackMode::Study,
-            },
-            T0,
-            &mut rand::rngs::StdRng::seed_from_u64(9),
-        )
-    })
-}
-
-#[test]
-fn a_filter_session_stores_its_filter() {
-    let (db, _) = bank();
-    let filter = QuestionFilter {
-        collection_id: Some("c1".into()),
-        statuses: vec![StudyStatus::Unseen],
-        ..QuestionFilter::default()
-    };
-
-    let started = start_filter(&db, filter.clone()).unwrap();
-    let loaded = db.with(|conn| load(conn, &started.id)).unwrap();
-
-    assert_eq!(loaded.source_kind, SourceKind::Filter);
-    assert_eq!(loaded.source_ref, Some(SourceRef::Filter(filter)));
-    assert_eq!(loaded.questions.len(), 4);
-}
-
-#[test]
-fn a_filter_session_is_titled_from_its_filter() {
-    let (db, _) = bank();
-    let topic_id: TopicId = db
-        .with(|c| Ok(c.query_row("SELECT id FROM topics", [], |r| r.get(0))?))
-        .unwrap();
-    let title_of = |filter| {
-        let view = start_filter(&db, filter)?;
-        db.transaction(|tx| abandon(tx, &view.id))?;
-        Ok::<_, AppError>(view.title)
-    };
-    let everything = QuestionFilter::default;
-
-    assert_eq!(title_of(everything()).unwrap(), "Banco");
-    assert_eq!(
-        title_of(QuestionFilter {
-            statuses: vec![StudyStatus::Unseen, StudyStatus::Wrong],
-            ..everything()
-        })
-        .unwrap(),
-        "Banco · Nunca resolvidas, Erradas"
-    );
-    assert_eq!(
-        title_of(QuestionFilter {
-            topic_ids: vec![topic_id],
-            ..everything()
-        })
-        .unwrap(),
-        "Controle de constitucionalidade"
-    );
-    assert_eq!(
-        title_of(QuestionFilter {
-            collection_id: Some("c1".into()),
-            ..everything()
-        })
-        .unwrap(),
-        "Caderno de teste"
-    );
-}
-
-#[test]
-fn a_redo_session_is_titled_after_its_attempt() {
-    let (db, _) = bank();
-    let first = start_collection(&db, FeedbackMode::Study);
-    db.with(|conn| Ok(conn.execute("UPDATE attempts SET finished_at = ?1", params![T1])?))
-        .unwrap();
-    let redo = QuestionFilter {
-        attempt_id: Some(first.id.clone()),
-        ..QuestionFilter::default()
-    };
-
-    let view = start_filter(&db, redo).unwrap();
-
-    assert_eq!(view.title, "Refazer: Caderno de teste");
-}
-
-#[test]
-fn a_filter_whose_questions_are_all_held_is_refused() {
-    let (db, _) = bank();
-    start_collection(&db, FeedbackMode::Study);
-
-    let refused = start_filter(&db, QuestionFilter::default());
-
-    assert_eq!(
-        refused.unwrap_err().detail(),
-        "Não há questões disponíveis para esta sessão."
-    );
-}
-
-#[test]
-fn a_filter_page_past_the_end_is_refused() {
-    let (db, _) = bank();
-    let source = SessionSource::Filter {
-        filter: QuestionFilter::default(),
-        order: SessionOrder::Random,
-        page: PageRequest {
-            page: 99,
-            ..first_page()
-        },
-    };
-
-    let refused = db.transaction(|tx| {
-        start(
-            tx,
-            &SessionStart {
-                source,
-                feedback_mode: FeedbackMode::Study,
-            },
-            T0,
-            &mut rand::rngs::StdRng::seed_from_u64(0),
-        )
-    });
-
-    assert!(
-        refused
-            .unwrap_err()
-            .detail()
-            .starts_with("A página 99 não existe")
-    );
 }
 
 // ---- Histórico -------------------------------------------------------------------------------

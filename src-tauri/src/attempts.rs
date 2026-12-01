@@ -20,7 +20,7 @@ use ts_rs::TS;
 use crate::bank::{QuestionOption, QuestionType};
 use crate::error::{AppError, AppResult};
 use crate::ids::{AttemptId, CollectionId, QuestionId, TopicId};
-use crate::selection::{PageRequest, QuestionFilter, SessionOrder};
+use crate::selection::QuestionFilter;
 
 mod active;
 mod closing;
@@ -29,7 +29,7 @@ mod response;
 mod session;
 mod view;
 
-pub(crate) use crate::answers::{ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
+pub(crate) use crate::answers::{ANSWERED_RESPONSE_SQL, HIT_SQL};
 pub use crate::answers::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Reveal, Score, outcome};
 pub use active::{ActiveAttempt, abandon, active};
 pub use closing::{AttemptClosing, PreviousAttempt, TopicScore, closing};
@@ -65,12 +65,6 @@ crate::enum_text::stored_enum!(FeedbackMode {
 pub enum SessionSource {
     /// Every question of a collection.
     Collection { collection_id: CollectionId },
-    /// One page of the questions that match a combined filter, in the given order.
-    Filter {
-        filter: QuestionFilter,
-        order: SessionOrder,
-        page: PageRequest,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]

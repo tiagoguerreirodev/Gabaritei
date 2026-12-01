@@ -106,13 +106,13 @@ describe("StatusFilter", () => {
     expect(buttons[0]).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("toggling_keeps_the_hidden_statuses_in_enum_order", async () => {
+  it("toggling_keeps_the_statuses_in_enum_order", async () => {
     const onChange = vi.fn();
     render(() => (
-      <StatusFilter counts={summary.byStatus} selected={["due", "blank"]} onChange={onChange} />
+      <StatusFilter counts={summary.byStatus} selected={["flagged"]} onChange={onChange} />
     ));
     await userEvent.click(screen.getByRole("button", { name: /^Erradas/ }));
-    expect(onChange).toHaveBeenCalledWith(["wrong", "blank", "due"]);
+    expect(onChange).toHaveBeenCalledWith(["wrong", "flagged"]);
   });
 });
 
@@ -161,7 +161,7 @@ describe("CollectionMenu", () => {
 });
 
 describe("ActiveFilters", () => {
-  const renderChips = (props: { statuses?: ("blank" | "due" | "wrong")[] }) => {
+  const renderChips = (props: { statuses?: ("unseen" | "wrong" | "flagged")[] }) => {
     const handlers = {
       onScope: vi.fn(),
       onStatuses: vi.fn(),
@@ -180,10 +180,10 @@ describe("ActiveFilters", () => {
     return handlers;
   };
 
-  it("shows_hidden_statuses_as_chips_that_remove_only_themselves", async () => {
-    const { onStatuses } = renderChips({ statuses: ["blank", "due"] });
-    await userEvent.click(screen.getByRole("button", { name: "Remover Em branco" }));
-    expect(onStatuses).toHaveBeenCalledWith(["due"]);
+  it("shows_statuses_as_chips_that_remove_only_themselves", async () => {
+    const { onStatuses } = renderChips({ statuses: ["wrong", "flagged"] });
+    await userEvent.click(screen.getByRole("button", { name: "Remover Erradas" }));
+    expect(onStatuses).toHaveBeenCalledWith(["flagged"]);
   });
 
   it("removing_an_area_chip_reports_the_scope_without_it", async () => {

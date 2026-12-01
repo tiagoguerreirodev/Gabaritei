@@ -7,46 +7,39 @@ describe("Banco URL state", () => {
     const state: BancoState = {
       filter: {
         topicIds: [3, 5],
-        statuses: ["wrong", "due"],
+        statuses: ["wrong", "flagged"],
         collectionId: "c-1",
-        attemptId: "a-1",
       },
       areas: ["Direito", "Português, língua"],
       matters: ["Direito › Constitucional"],
-      order: "random",
-      mode: "exam",
-      page: 3,
-      perPage: 10,
-      seed: 42,
     };
     expect(parseBanco(bancoSearch(state))).toEqual(state);
   });
 
   it("drops_unknown_values", () => {
-    const parsed = parseBanco({
-      status: "wrong,bogus",
-      assuntos: "3,x,-1",
-      ordem: "sideways",
-      modo: "race",
-      porpagina: "7",
-      pagina: "0",
-      semente: "x",
-    });
+    const parsed = parseBanco({ status: "wrong,bogus", assuntos: "3,x,-1" });
     expect(parsed).toEqual({
       filter: { ...emptyFilter, topicIds: [3], statuses: ["wrong"] },
       areas: [],
       matters: [],
-      order: null,
-      mode: "study",
-      page: 1,
-      perPage: 20,
-      seed: null,
     });
   });
 
-  it("ignores_a_seed_the_backend_cannot_take", () => {
-    expect(parseBanco({ semente: "4294967296" }).seed).toBeNull();
-    expect(parseBanco({ semente: "4294967295" }).seed).toBe(4294967295);
+  it("old status and retry parameters are dropped", () => {
+    const parsed = parseBanco({
+      status: "blank,due,unseen",
+      tentativa: "a-1",
+      ordem: "dueFirst",
+      modo: "exam",
+      pagina: "3",
+      porpagina: "10",
+      semente: "42",
+    });
+    expect(parsed).toEqual({
+      filter: { ...emptyFilter, statuses: ["unseen"] },
+      areas: [],
+      matters: [],
+    });
   });
 
   it("omits_empty_fields", () => {
@@ -56,19 +49,13 @@ describe("Banco URL state", () => {
       areas: undefined,
       materias: undefined,
       caderno: undefined,
-      tentativa: undefined,
-      ordem: undefined,
-      modo: undefined,
-      pagina: undefined,
-      porpagina: undefined,
-      semente: undefined,
     });
   });
 
   it("builds_a_preset_link", () => {
-    expect(
-      bancoHref({ filter: { ...emptyFilter, statuses: ["due", "wrong"] }, order: "dueFirst" }),
-    ).toBe("#/banco?status=due,wrong&ordem=dueFirst");
+    expect(bancoHref({ filter: { ...emptyFilter, statuses: ["unseen", "wrong"] } })).toBe(
+      "#/banco?status=unseen,wrong",
+    );
   });
 
   it("links_to_plain_banco_without_state", () => {

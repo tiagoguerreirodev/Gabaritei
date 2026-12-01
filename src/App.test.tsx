@@ -116,15 +116,11 @@ describe("App shell", () => {
     ).toBeVisible();
   });
 
-  it("redirects the old learning route to the reviews shortcut in Banco", async () => {
+  it("redirects the old learning route to the errors shortcut in Banco", async () => {
     window.location.hash = "#/erros-e-revisoes";
     render(() => <App />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Banco" })).toBeVisible();
-    await waitFor(() =>
-      expect(window.location.hash).toMatch(
-        /^#\/banco\?status=due(,|%2C)wrong&ordem=dueFirst&semente=\d+$/,
-      ),
-    );
+    await waitFor(() => expect(window.location.hash).toBe("#/banco?status=wrong"));
   });
 });

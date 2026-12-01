@@ -36,7 +36,7 @@ use crate::bank::catalog::{self, CollectionDetail, CollectionPage, CollectionQue
 use crate::bank::{self, TopicPath};
 use crate::db::Database;
 use crate::error::{AppError, AppResult, ErrorPayload};
-use crate::ids::{AttemptId, CollectionId, DraftId, QuestionId};
+use crate::ids::{AnswerId, AttemptId, CollectionId, DraftId, QuestionId};
 use crate::metrics::{self, HomeSummary, Performance, PerformanceQuery};
 use crate::migrate::{self, LegacyImportOutcome, LegacyImportStatus};
 use crate::paths::AppPaths;
@@ -446,6 +446,18 @@ pub fn answer_question(
     choice: String,
 ) -> AppResult<AnswerResult> {
     db.transaction(|tx| answers::answer(tx, &question_id, &choice, &crate::clock::now()))
+}
+
+/// Annuls the question behind an answer: it leaves every score until restored.
+#[tauri::command]
+pub fn annul_answer(db: State<'_, Database>, answer_id: AnswerId) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::annul(tx, &answer_id, &crate::clock::now()))
+}
+
+/// Restores the question behind an answer to every score.
+#[tauri::command]
+pub fn unannul_answer(db: State<'_, Database>, answer_id: AnswerId) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::restore(tx, &answer_id, &crate::clock::now()))
 }
 
 /// Sets or clears a question's flag.

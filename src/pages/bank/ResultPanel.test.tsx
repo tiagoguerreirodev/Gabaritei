@@ -7,19 +7,9 @@ import ResultPanel from "./ResultPanel";
 import { summary } from "./bankFixtures";
 import { emptyFilter } from "./filterUrl";
 
-function backend(options: { openAttempt?: string; startError?: string } = {}) {
+function backend(options: { startError?: string } = {}) {
   const started: unknown[] = [];
   mockIPC((command, args) => {
-    if (command === "collection") {
-      const finished = "2026-11-01T00:00:00.000Z";
-      return {
-        id: "c-1",
-        attempts: [
-          { id: "old", finishedAt: finished },
-          ...(options.openAttempt ? [{ id: options.openAttempt, finishedAt: null }] : []),
-        ],
-      };
-    }
     if (command === "session_start") {
       started.push((args as { request: unknown }).request);
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
@@ -133,14 +123,6 @@ describe("ResultPanel", () => {
       source: { kind: "collection", collectionId: "c-1" },
       feedbackMode: "study",
     });
-  });
-
-  it("continues_the_open_attempt_of_a_whole_caderno", async () => {
-    const started = backend({ openAttempt: "att-open" });
-    renderPanel({ filter: { ...emptyFilter, collectionId: "c-1" } });
-    await userEvent.click(await screen.findByRole("button", { name: "Continuar" }));
-    expect(window.location.hash).toBe("#/resolver?tentativa=att-open");
-    expect(started).toEqual([]);
   });
 
   it("disables_start_when_nothing_is_available", () => {

@@ -1,4 +1,4 @@
-//! AI features the user asks for on one question while solving (re-check, explain): one at a
+//! AI features the user asks for on one question after answering (re-check, explain): one at a
 //! time, cancellable, and with the re-check proposal kept here until the user confirms it, so a
 //! confirmation can never carry a key the backend didn't get from the AI.
 
@@ -16,17 +16,17 @@ use super::runner::CancelToken;
 use super::secrets::Secrets;
 use super::settings::{self, ResolvedClis, Sources};
 use super::task::{Task, ask, schema_of};
-use crate::attempts;
+use crate::answers;
 use crate::bank::question::{MAX_REF, MAX_REFS, Question};
 use crate::bank::store::load_question;
 use crate::db::Database;
 use crate::error::AppResult;
-use crate::ids::{AttemptId, QuestionId};
+use crate::ids::AnswerId;
 
 #[derive(Default)]
 pub struct OnDemand {
     current: Mutex<Option<CancelToken>>,
-    proposals: Mutex<HashMap<QuestionId, Proposal>>,
+    proposals: Mutex<HashMap<AnswerId, Proposal>>,
 }
 
 impl OnDemand {
@@ -71,19 +71,18 @@ impl OnDemand {
             .is_some()
     }
 
-    pub(super) fn keep(&self, question_id: QuestionId, proposal: Proposal) {
-        lock(&self.proposals).insert(question_id, proposal);
+    pub(super) fn keep(&self, answer_id: AnswerId, proposal: Proposal) {
+        lock(&self.proposals).insert(answer_id, proposal);
     }
 
-    /// Takes the proposal for a question, if the AI produced one that is still waiting.
-    pub(super) fn take(&self, question_id: &QuestionId) -> Option<Proposal> {
-        lock(&self.proposals).remove(question_id)
+    /// Takes the proposal for an answer, if the AI produced one that is still waiting.
+    pub(super) fn take(&self, answer_id: &AnswerId) -> Option<Proposal> {
+        lock(&self.proposals).remove(answer_id)
     }
 }
 
 pub(super) struct RevealedTask<'a, Prompt> {
-    pub attempt_id: &'a AttemptId,
-    pub position: u32,
+    pub answer_id: &'a AnswerId,
     pub role: Role,
     pub instructions: String,
     pub prompt: Prompt,
@@ -95,7 +94,7 @@ pub(super) struct RevealedAnswer<T> {
     pub answer: T,
 }
 
-/// Loads the question only after the attempt permits its reveal, then runs the configured role.
+/// Loads the question only after the answer permits its reveal, then runs the configured role.
 pub(super) fn ask_about_revealed<T: DeserializeOwned + JsonSchema>(
     db: &Database,
     secrets: &Secrets,
@@ -104,9 +103,9 @@ pub(super) fn ask_about_revealed<T: DeserializeOwned + JsonSchema>(
     cancel: &CancelToken,
 ) -> AppResult<RevealedAnswer<T>> {
     let (settings, question) = db.with(|conn| {
-        let id = attempts::revealed_question(conn, task.attempt_id, task.position)?;
-        let question =
-            load_question(conn, &id)?.ok_or_else(|| invalid("Questão não encontrada."))?;
+        let answered = answers::revealed(conn, task.answer_id)?;
+        let question = load_question(conn, &answered.question_id)?
+            .ok_or_else(|| invalid("Questão não encontrada."))?;
         Ok((settings::load(conn, secrets)?, question))
     })?;
     let role = settings.roles.get(task.role).clone();

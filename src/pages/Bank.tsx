@@ -1,9 +1,7 @@
 import { A, useSearchParams } from "@solidjs/router";
 import { For, Show, createMemo, createResource } from "solid-js";
 import { api } from "../api";
-import type { FeedbackMode } from "../bindings/FeedbackMode";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
-import type { SessionOrder } from "../bindings/SessionOrder";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
 import ResultPanel from "./bank/ResultPanel";
@@ -19,7 +17,7 @@ const presetButtons = [
   { label: "Caderno de erros", preset: presets.errors },
 ];
 
-/** Choose questions by topic, status and caderno, see the counts, and start a session. */
+/** Choose questions by topic, status and caderno and see the counts. */
 export default function Bank() {
   const [params, setParams] = useSearchParams<BancoParams>();
   const state = createMemo(() => parseBanco(params));
@@ -104,9 +102,7 @@ export default function Bank() {
                 />
                 <SourceFilter
                   collectionId={state().filter.collectionId}
-                  attemptId={state().filter.attemptId}
                   onCollection={(collectionId) => updateFilter({ collectionId })}
-                  onClearAttempt={() => updateFilter({ attemptId: null })}
                 />
                 <div class="filter-panel-footer">
                   <button
@@ -145,14 +141,7 @@ export default function Bank() {
                       </div>
                     }
                   >
-                    <ResultPanel
-                      summary={loadedSummary()}
-                      filter={state().filter}
-                      order={state().order}
-                      mode={state().mode}
-                      onOrder={(order: SessionOrder) => update({ order })}
-                      onMode={(mode: FeedbackMode) => update({ mode })}
-                    />
+                    <ResultPanel summary={loadedSummary()} />
                   </Show>
                 )}
               </ResourceView>

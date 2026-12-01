@@ -4,7 +4,6 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { describe, expect, it } from "vitest";
 import { emptyHome, emptyPerformance } from "../test/fixtures";
 import Bank from "./Bank";
-import History from "./History";
 import Home from "./Home";
 import Performance from "./Performance";
 import Settings from "./Settings";
@@ -14,7 +13,6 @@ const pages = [
   ["Início", Home],
   ["Banco", Bank],
   ["Desempenho", Performance],
-  ["Histórico", History],
   ["Configurações", Settings],
 ] as const;
 

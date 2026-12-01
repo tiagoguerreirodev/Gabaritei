@@ -44,21 +44,9 @@ export const PackageIcon = () => (
     <path d="M4 7l8 4 8-4M12 11v10" />
   </Icon>
 );
-export const SolveIcon = () => (
-  <Icon>
-    <circle cx="12" cy="12" r="8" />
-    <path d="M8.5 12.5l2.5 2.5 4.5-5" />
-  </Icon>
-);
 export const PerformanceIcon = () => (
   <Icon>
     <path d="M5 20V12M12 20V5M19 20v-5" />
-  </Icon>
-);
-export const HistoryIcon = () => (
-  <Icon>
-    <path d="M20 12a8 8 0 1 1-2.5-5.8" />
-    <path d="M20 4v4h-4M12 8v4l3 2" />
   </Icon>
 );
 export const SettingsIcon = () => (
@@ -80,8 +68,6 @@ export const menuIcons: Record<string, () => JSX.Element> = {
   "/banco": BankIcon,
   "/gerar": GenerateIcon,
   "/revisar-pacote": PackageIcon,
-  "/resolver": SolveIcon,
   "/desempenho": PerformanceIcon,
-  "/historico": HistoryIcon,
   "/configuracoes": SettingsIcon,
 };

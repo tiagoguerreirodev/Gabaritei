@@ -42,7 +42,7 @@ beforeEach(() => {
 
 describe("Banco", () => {
   it("restores_filters_from_the_url", async () => {
-    window.location.hash = "#/?status=wrong&assuntos=2&ordem=random&modo=exam";
+    window.location.hash = "#/?status=wrong&assuntos=2&ordem=random";
     const filters = backend();
     renderBank();
     await screen.findByText("140 questões");
@@ -53,7 +53,6 @@ describe("Banco", () => {
       attemptId: null,
     });
     expect(screen.getByRole("checkbox", { name: /^Erradas/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Simulado" })).toBeChecked();
   });
 
   it("checking_a_status_updates_the_url_and_the_summary", async () => {

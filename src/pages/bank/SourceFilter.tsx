@@ -1,28 +1,20 @@
 import { Show, createResource, createSignal } from "solid-js";
 import { api } from "../../api";
-import type { AttemptId } from "../../bindings/AttemptId";
 import type { CollectionId } from "../../bindings/CollectionId";
 import Modal from "../../components/Modal";
 import CollectionPicker from "./CollectionPicker";
 
-/** The caderno filter, and the attempt filter when Banco was opened from Histórico. */
+/** The caderno filter. */
 export default function SourceFilter(props: {
   collectionId: CollectionId | null;
-  attemptId: AttemptId | null;
   onCollection: (id: CollectionId | null) => void;
-  onClearAttempt: () => void;
 }) {
   const [picking, setPicking] = createSignal(false);
   const [collection] = createResource(
     () => props.collectionId,
     (id) => api.collection(id),
   );
-  const [attempt] = createResource(
-    () => props.attemptId,
-    (id) => api.attempt(id),
-  );
   const collectionTitle = () => (collection.error ? "Caderno" : (collection()?.title ?? "…"));
-  const attemptTitle = () => (attempt.error ? "uma tentativa" : (attempt()?.title ?? "…"));
 
   return (
     <fieldset class="filter-group">
@@ -41,13 +33,6 @@ export default function SourceFilter(props: {
           text={collectionTitle()}
           removeLabel="Remover caderno"
           onRemove={() => props.onCollection(null)}
-        />
-      </Show>
-      <Show when={props.attemptId}>
-        <Chip
-          text={`Questões de: ${attemptTitle()}`}
-          removeLabel="Remover tentativa"
-          onRemove={props.onClearAttempt}
         />
       </Show>
       <Show when={picking()}>

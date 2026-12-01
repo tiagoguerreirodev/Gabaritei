@@ -73,7 +73,7 @@ describe("SourceFilter", () => {
     activeAttemptId: null,
   });
   const backend = () =>
-    mockIPC((command, args) => {
+    mockIPC((command) => {
       if (command === "collections")
         return {
           items: [collection("c-1"), collection("c-2")],
@@ -84,21 +84,12 @@ describe("SourceFilter", () => {
           boards: [],
         };
       if (command === "collection") return { ...collection("c-1"), attempts: [] };
-      if (command === "attempt")
-        return { id: (args as { id: string }).id, title: "Revisões de hoje" };
     });
 
   it("picking_a_caderno_reports_its_id", async () => {
     backend();
     const onCollection = vi.fn();
-    render(() => (
-      <SourceFilter
-        collectionId={null}
-        attemptId={null}
-        onCollection={onCollection}
-        onClearAttempt={vi.fn()}
-      />
-    ));
+    render(() => <SourceFilter collectionId={null} onCollection={onCollection} />);
     await userEvent.click(screen.getByRole("button", { name: "Escolher caderno" }));
     await userEvent.click(await screen.findByRole("button", { name: /TRF5 2024/ }));
     expect(onCollection).toHaveBeenCalledWith("c-1");
@@ -108,32 +99,9 @@ describe("SourceFilter", () => {
   it("shows_the_chosen_caderno_as_a_chip_that_can_be_removed", async () => {
     backend();
     const onCollection = vi.fn();
-    render(() => (
-      <SourceFilter
-        collectionId="c-1"
-        attemptId={null}
-        onCollection={onCollection}
-        onClearAttempt={vi.fn()}
-      />
-    ));
+    render(() => <SourceFilter collectionId="c-1" onCollection={onCollection} />);
     expect(await screen.findByText("TRF5 2024")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remover caderno" }));
     expect(onCollection).toHaveBeenCalledWith(null);
-  });
-
-  it("removing_the_attempt_chip_clears_it", async () => {
-    backend();
-    const onClearAttempt = vi.fn();
-    render(() => (
-      <SourceFilter
-        collectionId={null}
-        attemptId="a-1"
-        onCollection={vi.fn()}
-        onClearAttempt={onClearAttempt}
-      />
-    ));
-    expect(await screen.findByText("Questões de: Revisões de hoje")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remover tentativa" }));
-    expect(onClearAttempt).toHaveBeenCalled();
   });
 });

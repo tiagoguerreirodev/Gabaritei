@@ -21,8 +21,6 @@ pub(crate) const ANSWERED_RESPONSE_SQL: &str = "r.choice IS NOT NULL";
 pub const RESPONSE_TIME_SQL: &str = "COALESCE(r.answered_at, a.finished_at)";
 
 /// SQL for when an answer was given, over `answers r`.
-// Nothing reads it until the metrics move to `answers`.
-#[allow(dead_code)]
 pub(crate) const ANSWER_TIME_SQL: &str = "r.answered_at";
 
 /// SQL predicates for a non-annulled question q and its response r.

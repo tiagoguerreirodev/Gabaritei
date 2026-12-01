@@ -18,7 +18,7 @@ use crate::bank::QuestionOption;
 use crate::error::{AppError, AppResult};
 use crate::ids::{AnswerId, QuestionId};
 
-pub(crate) use scoring::{ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
+pub(crate) use scoring::{ANSWER_TIME_SQL, ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
 pub use scoring::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Score, outcome};
 
 /// Key, explanation and result of a revealed question.

@@ -173,7 +173,7 @@ describe("Início", () => {
         { step: "checkAgents", done: true },
         { step: "generatePackage", done: true },
         { step: "reviewPackage", done: false },
-        { step: "finishAttempt", done: false },
+        { step: "answerFirstQuestion", done: false },
       ],
     });
     renderHome();
@@ -186,7 +186,7 @@ describe("Início", () => {
       "Confira os agentes (concluída)",
       "Gere o primeiro pacote (concluída)",
       "Revise o pacote (em andamento)Revisar pacote",
-      "Resolva a primeira tentativa (pendente)Ir para o Banco",
+      "Responda a primeira questão (pendente)Ir para o Banco",
     ]);
     expect(items.filter((item) => item.hasAttribute("aria-current"))).toEqual([items[2]]);
     expect(checklist.getByRole("link", { name: "Revisar pacote" })).toHaveAttribute(

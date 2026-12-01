@@ -82,6 +82,8 @@ ${StrLoc}
 
 Var PassiveMode
 Var UpdateMode
+; GABARITEI: set when this installer enters update mode by itself (see .onInit)
+Var AutoUpdate
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
@@ -595,6 +597,24 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   !endif
+
+  ; GABARITEI: a newer installer over an older install updates in place without questions.
+  ; Same version, downgrade, WiX migration, a first install and silent runs keep the stock flow.
+  ${IfNot} ${Silent}
+    Call FindWixInstall
+    ${If} $R6 == ""
+      ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+      ${If} $R0 != ""
+        nsis_tauri_utils::SemverCompare "${VERSION}" $R0
+        Pop $R0
+        ${If} $R0 = 1
+          StrCpy $PassiveMode 1
+          StrCpy $UpdateMode 1
+          StrCpy $AutoUpdate 1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Section WebView2
@@ -803,7 +823,13 @@ Function .onInstSuccess
     ${IfNot} ${Errors}
       ${GetOptions} $CMDLINE "/ARGS" $R0
       nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+      Return
     ${EndIf}
+  ${EndIf}
+
+  ; GABARITEI: reopen the app after an automatic update, which has no finish page and no `/R`
+  ${If} $AutoUpdate = 1
+    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
   ${EndIf}
 FunctionEnd
 

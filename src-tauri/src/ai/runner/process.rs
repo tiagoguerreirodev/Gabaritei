@@ -15,7 +15,7 @@ use crate::ai::{claude, codex, discovery};
 
 /// Environment variables that would make a CLI bill an API key instead of using the login the
 /// user made. The app only ever uses the logged-in CLIs (AGENTS.md rule 2).
-const SCRUBBED_ENV: &[&str] = &[
+pub(in crate::ai) const SCRUBBED_ENV: &[&str] = &[
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "OPENAI_API_KEY",

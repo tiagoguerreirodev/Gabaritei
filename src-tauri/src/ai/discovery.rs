@@ -186,6 +186,9 @@ pub(super) fn capture_with_env(
     timeout: Duration,
 ) -> Option<Captured> {
     let mut command = Command::new(cli);
+    for key in crate::ai::runner::process::SCRUBBED_ENV {
+        command.env_remove(key);
+    }
     command
         .args(args)
         .envs(env.iter().copied())
@@ -276,6 +279,14 @@ const PI_AUTH_CHECK: [&str; 5] = [
 /// (the one Debian ships also prints `1.x.y`), so we ask for a command only Pi has.
 const PI_AUTH_HELP_MARKER: &str = "pi auth login";
 
+/// Runs a probe; Pi gets its private agent folder, the others need nothing extra.
+fn capture_for(agent: Agent, cli: &Path, pi_agent_dir: &Path, args: &[&str]) -> Option<Captured> {
+    match agent {
+        Agent::Pi => capture_pi(cli, pi_agent_dir, args),
+        Agent::Claude | Agent::Codex => capture(cli, args),
+    }
+}
+
 /// Runs Pi with its private agent folder, so it never reads the user's own `~/.pi`.
 fn capture_pi(cli: &Path, pi_agent_dir: &Path, args: &[&str]) -> Option<Captured> {
     capture_with_env(
@@ -316,7 +327,7 @@ pub fn cli_test(agent: Agent, custom: Option<&Path>, pi_agent_dir: &Path) -> Cli
             message: "Pi: o programa `pi` encontrado não é o Pi.".to_owned(),
         };
     }
-    let version = capture(&cli, &["--version"])
+    let version = capture_for(agent, &cli, pi_agent_dir, &["--version"])
         .filter(|out| out.success)
         .and_then(|out| first_line(&out.stdout).or_else(|| first_line(&out.stderr)));
     let logged_in = version
@@ -563,6 +574,27 @@ esac"#
             cli_test(Agent::Pi, Some(&cli), dir.path()).logged_in,
             Some(false)
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pi_version_probe_runs_with_the_private_agent_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("pi-agent");
+        let cli = crate::ai::runner::tests::write_script(
+            dir.path(),
+            "pi",
+            &format!(
+                r#"[ "$PI_CODING_AGENT_DIR" = "{}" ] || exit 1
+case "$1" in
+  --version) echo "1.7.0";;
+  auth) case "$2" in --help) echo "pi auth login";; check) exit 0;; esac;;
+esac"#,
+                private.display()
+            ),
+        );
+        let status = cli_test(Agent::Pi, Some(&cli), &private);
+        assert_eq!(status.version.as_deref(), Some("1.7.0"));
     }
 
     #[test]

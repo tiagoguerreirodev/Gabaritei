@@ -89,6 +89,8 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::attempt,
             commands::answer,
             commands::answer_question,
+            commands::annul_answer,
+            commands::unannul_answer,
             commands::set_question_flag,
             commands::eliminate,
             commands::flag,

@@ -127,6 +127,10 @@ export const api = {
   /** Answers a question on its own; the reply carries the revealed key. */
   answerQuestion: (questionId: string, choice: string) =>
     call<AnswerResult>("answer_question", { questionId, choice }),
+  /** Annuls the question behind an answer; it leaves every score. */
+  annulAnswer: (answerId: string) => call<AnswerResult>("annul_answer", { answerId }),
+  /** Restores the question behind an answer to every score. */
+  unannulAnswer: (answerId: string) => call<AnswerResult>("unannul_answer", { answerId }),
   /** Sets or clears a question's flag. */
   setQuestionFlag: (questionId: string, flagged: boolean) =>
     call<void>("set_question_flag", { questionId, flagged }),

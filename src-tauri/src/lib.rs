@@ -5,6 +5,7 @@
 //! the output. See `AGENTS.md` → "Architecture rules".
 
 pub mod ai;
+pub mod answers;
 pub mod appearance;
 pub mod attempts;
 pub mod backup;
@@ -87,6 +88,8 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::session_start,
             commands::attempt,
             commands::answer,
+            commands::answer_question,
+            commands::set_question_flag,
             commands::eliminate,
             commands::flag,
             commands::finish,

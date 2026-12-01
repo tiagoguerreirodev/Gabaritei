@@ -26,16 +26,15 @@ mod active;
 mod closing;
 mod history;
 mod response;
-mod scoring;
 mod session;
 mod view;
 
+pub(crate) use crate::answers::{ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
+pub use crate::answers::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Reveal, Score, outcome};
 pub use active::{ActiveAttempt, abandon, active};
 pub use closing::{AttemptClosing, PreviousAttempt, TopicScore, closing};
 pub use history::{HistoryItem, HistoryPage, HistoryQuery, HistorySource, history};
 pub use response::{annul, answer, eliminate, finish, flag, restore, revealed_question};
-pub(crate) use scoring::{ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
-pub use scoring::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Score, outcome};
 pub use session::start;
 pub use view::load;
 
@@ -83,20 +82,6 @@ pub struct SessionStart {
 }
 
 // ---- Views (what the frontend may see) ---------------------------------------------------------
-
-/// Key, explanation and result of a revealed question.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct Reveal {
-    pub answer_id: String,
-    pub explanation: String,
-    pub refs: Vec<String>,
-    pub annulled: bool,
-    pub outcome: Outcome,
-    /// The blind check still disagreed with the key when this generated question was imported.
-    pub disputed: bool,
-}
 
 /// One question of an attempt, as the card shows it. `reveal` is `None` until revealed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

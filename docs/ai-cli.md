@@ -151,6 +151,104 @@ codex exec - --output-schema schema.json -o saida.json --json
 - **RemNote token:** passed in the CLI process's environment
   (`GABARITEI_REMNOTE_TOKEN`), never as an argument.
 
+## Pi (`pi`) — verified for the redesign (#93)
+
+Verified on 2026-12-01 on Linux with **Pi 1.7.0** (`@earendil-works/pi-coding-agent`, Node >= 22.19),
+installed with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent --prefix <scratch>`,
+plus `pi-web-search@1.7.0` and `@nqbao/pi-json-schema@0.1.1` installed with `pi install` into a
+scratch agent dir. **No ChatGPT login was available**, so nothing that needs a model reply was run.
+Items marked **unknown** wait for the owner's probe run (#94, `scripts/pi-probe.sh` / `.ps1`).
+Sources: `pi --help`, `pi <command> --help`, the docs shipped in the package, the extensions'
+source, and small runs without credentials.
+
+Warning: the `pi` that Debian ships (`/usr/bin/pi`, `--version` prints `1.6.1`) is not Pi. A
+version check alone can't tell them apart; use a command only Pi has (`pi auth --help`).
+
+1. **Agent dir.** Both exist: env `PI_CODING_AGENT_DIR` and flag
+   `--agent-dir <dir>` ("Config directory for settings, auth, and resources (overrides
+   PI_CODING_AGENT_DIR)"). With the env var set to a scratch dir, `pi auth check|logout`,
+   `pi install` and `pi list` all used it (`auth.json`, `settings.json`, `npm/` appeared there).
+   `pi mcp` reads `<agent dir>/mcp.json` per its help ("Reads ~/.pi/agent/mcp.json"), which is
+   `~/.pi/agent` only by default; running `pi mcp` against the scratch dir: **unknown**. Set the
+   env var for every call; `--agent-dir` on the subcommands was not checked.
+2. **Prompt input.** Piped stdin is accepted and "prepended to the first prompt" (`cli.md`); a
+   run with piped stdin and `-p` reached the provider stage. Positional messages and `@file`
+   also work. Use `--` before a prompt that starts with `-`. Whether a prompt of 100 KB on
+   stdin works end to end: **unknown** (needs login). Windows argument limit: not measured; keep
+   the prompt on stdin, like Claude and Codex.
+3. **`--mode json`.** JSONL, one object per LF-terminated line, stdout only (diagnostics on
+   stderr). First record is `{"type":"session","version":3,"id","timestamp","cwd"}`. Then:
+   `agent_start`, `turn_start`, `message_start|message_end {message}`,
+   `message_update {usage, assistantMessageEvent}` (nested `text_start|text_delta|text_end`,
+   `thinking_*`, `toolcall_start|toolcall_delta|toolcall_end`), `tool_execution_start|update|end
+   {toolCallId, toolName, args, result, isError, durationMs}`, `turn_end {message, toolResults}`,
+   `agent_end {messages, willRetry}`, then **`agent_settled {aborted}`**, the real end.
+   Also `auto_retry_start|end`, `compaction_start|end`, `queue_update`, `entry_appended`,
+   `session_info_changed`, `thinking_level_changed`. **Failures:** no dedicated `error` record
+   at session level. A provider failure is an assistant `message_end` whose message has
+   `stopReason` `error`/`aborted` (and an error text); `auto_retry_end` has `success:false` and
+   `finalError`. A run without credentials printed `No API key found for openai-codex.` on
+   stdout after the session header and exited **1**. The exact failure record shape: **unknown**.
+4. **Tools.** `--tools` is an allowlist of names or `*` patterns; per its help it "keeps MCP
+   tools unless an entry starts with `mcp__`". Extension tools are registered by name
+   (`web_search`, `url_context` from pi-web-search; `json_output` from the schema
+   extension); whether `--tools read,grep,find,ls` still exposes them: **unknown** (needs a
+   model run to see the tool list). `--exclude-tools <names>` is a denylist that "applies to all
+   tools, MCP tools included", so web off for one run is `--exclude-tools web_search,url_context`.
+   `--no-extensions` also exists but would drop `json_output` too (explicit `-e <path>` still
+   loads). `--no-mcp` turns MCP off for a run.
+5. **MCP allowlist: possible, no escalation needed.** Per-server `exposure` and per-tool
+   `toolExposure` in `mcp.json` (exact names or `*` patterns, exact wins):
+   `{"mcpServers":{"remnote":{"url":"http://127.0.0.1:7788/mcp","headers":{"Authorization":
+   "Bearer ${REMNOTE_TOKEN}"},"exposure":"hidden","toolExposure":{"search_docs":"direct"}}}}`
+   makes only `search_docs` reachable (`mcp__remnote__search_docs`). `${NAME}` is read from
+   the process environment. `--tools read,grep,find,ls,mcp__remnote__search_docs` narrows it
+   further. Not run against a real server: **unknown** whether a hidden tool is really
+   rejected at call time; check in #94 or with `pi mcp list`. Server names allow only
+   letters, digits, `_`, `-`. By default MCP tools are `codemode` exposure (reached through a
+   `codemode` tool, which runs scripts), so use `direct`.
+6. **`--json-schema`.** Inline JSON string only: the extension runs `JSON.parse` on the flag
+   value (no file form). `--json-output <path>` is where the validated JSON is written; it
+   needs `--json-schema`, and without it the extension stays inactive. `--json-fallback`:
+   `best-effort` (default), `force`, `none`. The `json_output` tool is meant to be the agent's
+   last action. Behavior against a real run: **unknown**. The extension prints a loader
+   warning on stderr ("Host-provided extension packages must be declared in peerDependencies")
+   that does not block the run.
+7. **`pi --list-models openai-codex`.** The argument is a fuzzy search, not a provider filter.
+   There is no documented JSON option. Without a login it prints "No models available. Use
+   /login ..." and exits **0**. Output format with a login: **unknown**.
+8. **Model and thinking.** `--provider <name> --model <pattern>` (provider needs `--model`),
+   `--thinking off|minimal|low|medium|high|xhigh|max`, and the shorthand `--model id:level`.
+   A Fast tier: nothing in the help, docs or settings of 1.7.0: **unknown**, probably absent.
+9. **Auth.** `pi auth login <provider> [--api-key] [--no-browser]`, `logout <provider>`,
+   `check [--provider p] [--json] [--no-refresh]`, `print-api-key`, `print-bearer-token`.
+   - `check` without credentials: `{"status":"not_ready","provider":"openai-codex","reason":
+     "credentials_not_configured"}`, exit **1** (help: ready=0, not_ready=1, invalid=2).
+   - `logout` without credentials: "No stored credentials for OpenAI Codex. ..." exit **0**.
+   - **`login` needs an interactive terminal.** From a child with no TTY, with or without
+     `--no-browser`, it prints `"pi auth login <provider> [--api-key] [--no-browser]" requires an
+     interactive terminal` and exits **1**. The plan's Task 3 cannot run login as a plain
+     piped child; it needs a pseudo-terminal, or a terminal window the user completes. Whether
+     login opens the browser once it has a TTY: **unknown**.
+10. **Windows spawn.** npm installs `pi` with a `pi.cmd` shim; the package `bin` is
+    `dist/bundle/cli.js`. Not run on Windows: **unknown**. Plan: the same as
+    `ai/codex/install.rs`, which maps a `.cmd` shim back to the package's script and runs it
+    with `node` (no shell), because Rust refuses newlines in batch-file arguments and
+    `cmd.exe` caps lines at 8191 characters. Pi needs Node >= 22.19.
+11. **Extensions.** `pi install npm:<pkg>@<ver>` with the env var set installed into
+    `<agent dir>/npm/node_modules` and wrote the exact spec to `<agent dir>/settings.json`
+    (`"packages": ["npm:pi-web-search@1.7.0", ...]`). `pi list` prints "User packages:" with each
+    spec and its path, exit 0. `pi-json-schema` pulled 88 packages and npm blocked two install
+    scripts (harmless here).
+
+Other facts worth keeping:
+
+- Use `--no-session` so runs write nothing to the agent dir, `--no-context-files` so the temp
+  folder's `AGENTS.md`/`CLAUDE.md` can't leak in, and `--offline` to skip startup network work.
+- Always set the agent dir: the default is `~/.pi/agent`, which the app must never use.
+- Pi reads provider API keys from the environment (`OPENAI_API_KEY`, ...): remove them from the
+  child's environment, as for the other CLIs.
+
 ## Failures
 
 - A login problem shows up as a non-zero exit with a message such as "Not logged in" or an

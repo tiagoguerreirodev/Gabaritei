@@ -1,5 +1,5 @@
 import { HashRouter, Route } from "@solidjs/router";
-import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
+import { render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -41,7 +41,7 @@ beforeEach(() => {
 
 describe("Banco", () => {
   it("restores_filters_from_the_url", async () => {
-    window.location.hash = "#/?status=wrong&assuntos=2&ordem=random";
+    window.location.hash = "#/?status=wrong&assuntos=2";
     const filters = backend();
     renderBank();
     await screen.findByText("140 questões");
@@ -49,7 +49,6 @@ describe("Banco", () => {
       topicIds: [2],
       statuses: ["wrong"],
       collectionId: null,
-      attemptId: null,
     });
     expect(screen.getByRole("button", { name: /^Erradas/ })).toHaveAttribute(
       "aria-pressed",
@@ -65,54 +64,21 @@ describe("Banco", () => {
     expect(window.location.hash).toContain("status=wrong");
   });
 
-  it("keeps_the_seed_of_the_url_and_writes_one_when_missing", async () => {
-    window.location.hash = "#/?semente=42";
-    backend();
-    const first = renderBank();
-    await screen.findByRole("button", { name: /^Erradas/ });
-    expect(window.location.hash).toContain("semente=42");
-    first.unmount();
-
-    window.location.hash = "#/";
-    backend();
-    renderBank();
-    await waitFor(() => expect(window.location.hash).toMatch(/semente=\d+/));
-    const written = window.location.hash;
-    cleanup();
-    renderBank();
-    await screen.findByRole("button", { name: /^Erradas/ });
-    expect(window.location.hash).toBe(written);
-  });
-
-  it("returns_to_page_1_when_a_filter_changes", async () => {
-    window.location.hash = "#/?pagina=3&semente=42";
-    backend();
-    renderBank();
-    await screen.findByText("140 questões");
-    await userEvent.click(screen.getByRole("button", { name: /^Erradas/ }));
-    await waitFor(() => expect(window.location.hash).toContain("status=wrong"));
-    expect(window.location.hash).not.toMatch(/[?&]pagina=/);
-  });
-
-  it("a_preset_sets_filters_and_order", async () => {
+  it("a_preset_sets_the_filter", async () => {
     const filters = backend();
     renderBank();
-    const preset = await screen.findByRole("button", { name: "Revisões de hoje" });
+    const preset = await screen.findByRole("button", { name: "Caderno de erros" });
     await userEvent.click(preset);
-    await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["due", "wrong"]));
-    expect(window.location.hash).toContain("ordem=dueFirst");
+    await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["wrong"]));
     expect(preset).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("blank_and_due_statuses_from_the_url_show_as_removable_chips", async () => {
+  it("old_statuses_in_the_url_are_ignored", async () => {
     window.location.hash = "#/?status=blank,due";
     const filters = backend();
     renderBank();
-    expect(await screen.findByText("Filtrando por:")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Em branco/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remover Em branco" }));
-    await waitFor(() => expect(filters.at(-1)?.statuses).toEqual(["due"]));
-    expect(window.location.hash).toContain("status=due");
+    await screen.findByText("140 questões");
+    expect(filters.at(-1)?.statuses).toEqual([]);
   });
 
   it("choosing_an_area_filters_by_its_topics_and_enables_the_matter_menu", async () => {
@@ -160,7 +126,7 @@ describe("Banco", () => {
   });
 
   it("offers_to_clear_filters_when_nothing_matches", async () => {
-    window.location.hash = "#/?status=blank";
+    window.location.hash = "#/?status=wrong";
     backend({ summaryFor: () => ({ ...summary, matching: 0 }) });
     renderBank();
     expect(await screen.findByText("Nenhuma questão com estes filtros.")).toBeInTheDocument();

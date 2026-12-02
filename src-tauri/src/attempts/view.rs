@@ -68,23 +68,14 @@ pub(super) fn topic_title(conn: &Connection, id: TopicId) -> AppResult<Option<St
         .optional()?)
 }
 
-/// The title of a filter session: what is checked, then the statuses.
+/// The title of a filter stored by an old attempt: what is checked, then the statuses.
 pub(super) fn filter_title(conn: &Connection, filter: &QuestionFilter) -> AppResult<String> {
-    let subject = match (
-        &filter.attempt_id,
-        filter.topic_ids.as_slice(),
-        &filter.collection_id,
-    ) {
-        (Some(attempt_id), _, _) => {
-            let header = load_header(conn, attempt_id)?;
-            let title = title(conn, header.source_kind, header.source_ref.as_ref())?;
-            format!("Refazer: {title}")
-        }
-        (None, [_, ..], _) => topics_title(conn, &filter.topic_ids)?,
-        (None, [], Some(collection_id)) => {
+    let subject = match (filter.topic_ids.as_slice(), &filter.collection_id) {
+        ([_, ..], _) => topics_title(conn, &filter.topic_ids)?,
+        ([], Some(collection_id)) => {
             collection_title(conn, collection_id)?.unwrap_or_else(|| "Banco".into())
         }
-        (None, [], None) => "Banco".into(),
+        ([], None) => "Banco".into(),
     };
     if filter.statuses.is_empty() {
         return Ok(subject);
@@ -118,8 +109,6 @@ fn status_label(status: StudyStatus) -> &'static str {
     match status {
         StudyStatus::Unseen => "Nunca resolvidas",
         StudyStatus::Wrong => "Erradas",
-        StudyStatus::Blank => "Em branco",
-        StudyStatus::Due => "Revisão vencida",
         StudyStatus::Flagged => "Sinalizadas",
     }
 }

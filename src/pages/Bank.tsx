@@ -1,5 +1,5 @@
 import { A, useSearchParams } from "@solidjs/router";
-import { For, Show, createEffect, createMemo, createResource } from "solid-js";
+import { For, Show, createMemo, createResource } from "solid-js";
 import { api } from "../api";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
 import type { TopicTree } from "../bindings/TopicTree";
@@ -10,16 +10,13 @@ import ActiveFilters from "./bank/ActiveFilters";
 import CollectionMenu from "./bank/CollectionMenu";
 import StatusFilter from "./bank/StatusFilter";
 import TopicMenus from "./bank/TopicMenus";
-import { bancoSearch, emptyFilter, newSeed, parseBanco } from "./bank/filterUrl";
+import { bancoSearch, emptyFilter, parseBanco } from "./bank/filterUrl";
 import type { BancoParams, BancoState } from "./bank/filterUrl";
 import { presets } from "./bank/presets";
 import { effectiveTopicIds, pruneScope, scopeOf } from "./bank/topicScope";
 import type { TopicScope } from "./bank/topicScope";
 
-const presetButtons = [
-  { label: "Revisões de hoje", preset: presets.reviews },
-  { label: "Caderno de erros", preset: presets.errors },
-];
+const presetButtons = [{ label: "Caderno de erros", preset: presets.errors }];
 
 /** Choose questions by topic, status and caderno and see the counts. */
 export default function Bank() {
@@ -47,16 +44,8 @@ export default function Bank() {
   /** The latest summary, or nothing if loading failed (reading a failed resource throws). */
   const currentSummary = () => (summary.error ? undefined : summary.latest);
 
-  /** Any change but the page itself or the mode goes back to page 1 with a new seed. */
-  const update = (change: Partial<BancoState>) => {
-    const keepsPage = Object.keys(change).every((key) => ["page", "seed", "mode"].includes(key));
-    const reset = keepsPage ? {} : { page: 1, seed: newSeed() };
-    setParams(bancoSearch({ ...state(), ...reset, ...change }), { replace: true });
-  };
-  // The seed lives in the URL, so a remount or a finished session keeps the same pages.
-  createEffect(() => {
-    if (state().seed === null) update({ seed: newSeed() });
-  });
+  const update = (change: Partial<BancoState>) =>
+    setParams(bancoSearch({ ...state(), ...change }), { replace: true });
   const updateFilter = (change: Partial<QuestionFilter>) =>
     update({ filter: { ...state().filter, ...change } });
   const updateScope = (loaded: TopicTree, chosen: TopicScope) => {
@@ -71,7 +60,6 @@ export default function Bank() {
     state().matters.length > 0;
   const isPressed = (preset: Partial<BancoState>) =>
     JSON.stringify(preset.filter) === filterKey() &&
-    preset.order === state().order &&
     state().areas.length === 0 &&
     state().matters.length === 0;
 

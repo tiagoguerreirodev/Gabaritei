@@ -5,12 +5,6 @@ import { formatNumber } from "../../format";
 import { studyStatusLabels } from "../../labels";
 import { studyStatuses } from "./filterUrl";
 
-/**
- * The statuses the bar offers. *Em branco* and *Revisão vencida* still filter, but only presets
- * and the URL set them; they show as chips.
- */
-export const barStatuses: StudyStatus[] = ["unseen", "wrong", "flagged"];
-
 /** Toggle buttons for the bar's statuses, each with how many questions it would give. */
 export default function StatusFilter(props: {
   counts: StatusCount[];
@@ -29,7 +23,7 @@ export default function StatusFilter(props: {
   return (
     <fieldset class="filter-status">
       <legend>Status</legend>
-      <For each={barStatuses}>
+      <For each={studyStatuses}>
         {(status) => (
           <button
             type="button"

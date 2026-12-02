@@ -36,7 +36,7 @@ export const routes: AppRoute[] = [
 export const routeDefinitions = [
   ...routes.map(({ path, component }) => ({ path, component })),
   // Old bookmarks of the removed Erros e revisões page land on the reviews shortcut.
-  { path: "/erros-e-revisoes", component: () => <Navigate href={bancoPath(presets.reviews)} /> },
+  { path: "/erros-e-revisoes", component: () => <Navigate href={bancoPath(presets.errors)} /> },
   // Solving moves into Banco; old links to the Resolver land there.
   { path: "/resolver/*", component: () => <Navigate href="/banco" /> },
   { path: "/resolver", component: () => <Navigate href="/banco" /> },

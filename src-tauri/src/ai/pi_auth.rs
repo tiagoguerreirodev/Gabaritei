@@ -119,14 +119,22 @@ impl LoginControl {
                 "Já existe um login do ChatGPT em andamento.".into(),
             ));
         }
+        let _running = RunningGuard(&self.running);
         self.cancel.store(false, Ordering::SeqCst);
-        let outcome = sign_in(&self.cancel);
-        self.running.store(false, Ordering::SeqCst);
-        outcome
+        sign_in(&self.cancel)
     }
 
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Marks the sign-in as finished even when it panics.
+struct RunningGuard<'a>(&'a AtomicBool);
+
+impl Drop for RunningGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -135,8 +143,12 @@ pub fn logout(secrets: &Secrets) -> AppResult<()> {
     secrets.clear_chatgpt_login()
 }
 
+/// An unreadable stored login counts as logged out and is cleared, so the user can sign in again.
 pub fn is_logged_in(secrets: &Secrets) -> AppResult<bool> {
-    Ok(stored_login(secrets)?.is_some())
+    match stored_login(secrets) {
+        Ok(login) => Ok(login.is_some()),
+        Err(_) => secrets.clear_chatgpt_login().map(|()| false),
+    }
 }
 
 struct LoginAttempt {
@@ -603,6 +615,25 @@ mod tests {
             Ok(())
         });
         assert!(seen.is_ok());
+    }
+
+    #[test]
+    fn a_panicking_sign_in_does_not_block_the_next() {
+        let control = LoginControl::default();
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = control.run(|_| panic!("boom"));
+        }));
+        assert!(panicked.is_err());
+        assert!(control.run(|_| Ok(())).is_ok());
+    }
+
+    #[test]
+    fn a_corrupted_login_counts_as_logged_out_and_is_cleared() {
+        let secrets = Secrets::memory();
+        secrets.set_chatgpt_login("not json").unwrap();
+
+        assert!(!is_logged_in(&secrets).unwrap());
+        assert_eq!(secrets.chatgpt_login().unwrap(), None);
     }
 
     #[test]

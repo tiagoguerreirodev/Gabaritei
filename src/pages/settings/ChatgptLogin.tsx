@@ -1,4 +1,4 @@
-import { Show, createResource, createSignal } from "solid-js";
+import { Show, createResource, createSignal, onCleanup } from "solid-js";
 import { api } from "../../api";
 import { errorMessage } from "../../components/states";
 
@@ -11,6 +11,11 @@ export default function ChatgptLogin() {
   /** `undefined` while loading or when reading the state failed. */
   const known = () => (loggedIn.error ? undefined : loggedIn());
   const shownProblem = () => problem() ?? (loggedIn.error ? errorMessage(loggedIn.error) : null);
+
+  // Leaving Settings must not leave the backend waiting for a login nobody can cancel.
+  onCleanup(() => {
+    if (waiting()) void api.piLoginCancel();
+  });
 
   const signIn = async () => {
     setProblem(null);

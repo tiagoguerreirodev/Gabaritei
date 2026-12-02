@@ -2,7 +2,7 @@ use super::*;
 use crate::bank::question::tests::multiple;
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
-use StudyStatus::{Flagged, Unseen, Wrong};
+use StudyStatus::{Correct, Flagged, Unseen, Wrong};
 use rusqlite::params;
 
 const T1: &str = "2026-11-01T10:00:00.000Z";
@@ -10,8 +10,8 @@ const T2: &str = "2026-11-02T10:00:00.000Z";
 const STEM: &str = "ENUNCIADO-";
 const EXPLANATION: &str = "EXPLICACAO-SECRETA";
 
-struct World {
-    db: Database,
+pub(super) struct World {
+    pub(super) db: Database,
 }
 
 /// `(local id, topics)` where each topic is `(area, name)`.
@@ -34,7 +34,7 @@ fn world(questions: &[(&str, &[(&str, &str)])]) -> World {
     World { db }
 }
 
-fn simple(locals: &[&str]) -> World {
+pub(super) fn simple(locals: &[&str]) -> World {
     let questions: Vec<_> = locals
         .iter()
         .map(|l| (*l, &[("Direito", "A")][..]))
@@ -43,7 +43,7 @@ fn simple(locals: &[&str]) -> World {
 }
 
 impl World {
-    fn id(&self, local: &str) -> QuestionId {
+    pub(super) fn id(&self, local: &str) -> QuestionId {
         self.db
             .with(|c| {
                 Ok(c.query_row(
@@ -92,7 +92,7 @@ impl World {
             .unwrap()
     }
 
-    fn annul(&self, local: &str) {
+    pub(super) fn annul(&self, local: &str) {
         let id = self.id(local);
         self.db
             .with(|c| {
@@ -105,7 +105,7 @@ impl World {
     }
 
     /// A standalone answer to `local` at `at`; `kind` is `"right"` or `"wrong"`.
-    fn answer(&self, local: &str, kind: &str, at: &str) {
+    pub(super) fn answer(&self, local: &str, kind: &str, at: &str) {
         let (id, choice) = (self.id(local), self.choice(local, kind));
         self.db
             .with(|c| {
@@ -288,7 +288,7 @@ fn status_counts_ignore_the_status_filter() {
     assert_eq!(summary.matching, 1);
     assert_eq!(
         status_counts(&summary),
-        [(Unseen, 1), (Wrong, 1), (Flagged, 0)]
+        [(Unseen, 1), (Wrong, 1), (Correct, 1), (Flagged, 0)]
     );
 }
 

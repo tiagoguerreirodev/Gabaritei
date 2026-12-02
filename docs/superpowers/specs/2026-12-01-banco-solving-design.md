@@ -33,9 +33,7 @@ Banco becomes a QConcursos-style question list. It opens already showing questio
   - Shows the current page's questions one at a time, with previous/next. Moving past the page edge loads the next page.
   - Turning it off returns to the list at the same question.
   - This replaces today's "Modo foco", which only hides the sidebar. My call: Foco also hides the sidebar, keeping that behavior.
-- **Keyboard shortcuts** carry over:
-  - `A`–`E` or `C`/`E` to choose, `Enter` to answer, `F` to flag, `X` plus a letter to eliminate.
-  - In Foco, `←`/`→` move between questions. In the list, the shortcuts act on the focused card.
+- **Keyboard shortcuts** carry over **in Foco only** (my call, changed while planning): `A`–`E` or `C`/`E` to choose, `Enter` to answer, `F` to flag, `X` plus a letter to eliminate, `←`/`→` to move. In the list, only native focus and `Enter` on the focused card work, so a keypress is never applied to the wrong card.
 - **Collections:** opening a collection (Banco › Cadernos, Início) opens Banco filtered by it.
 - **Início:**
   - *Revisões de hoje* goes away.

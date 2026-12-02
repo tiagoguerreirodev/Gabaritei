@@ -114,6 +114,16 @@ pub fn selection_summary(
     db.with(|conn| crate::selection::summary(conn, &filter))
 }
 
+/// One page of question cards for the filter, without keys or explanations.
+#[tauri::command(async)]
+pub fn questions_page(
+    db: State<'_, Database>,
+    filter: crate::selection::QuestionFilter,
+    after: Option<crate::selection::PageCursor>,
+) -> AppResult<crate::selection::QuestionPage> {
+    db.with(|conn| crate::selection::page(conn, &filter, after.as_ref()))
+}
+
 /// Creates a topic ahead of time and returns it with the spelling it was stored under.
 #[tauri::command(async)]
 pub fn create_topic(db: State<'_, Database>, path: TopicPath) -> AppResult<TopicPath> {

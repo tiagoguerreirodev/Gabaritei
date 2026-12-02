@@ -71,6 +71,7 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::import_data,
             commands::topics_tree,
             commands::selection_summary,
+            commands::questions_page,
             commands::create_topic,
             commands::question_count_limits,
             commands::collections,

@@ -31,6 +31,7 @@ export const summary: SelectionSummary = {
   byStatus: [
     { status: "unseen", questions: 61 },
     { status: "wrong", questions: 22 },
+    { status: "correct", questions: 54 },
     { status: "flagged", questions: 3 },
   ],
   byTopic: [

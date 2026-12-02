@@ -7,7 +7,7 @@ describe("Banco URL state", () => {
     const state: BancoState = {
       filter: {
         topicIds: [3, 5],
-        statuses: ["wrong", "flagged"],
+        statuses: ["wrong", "correct", "flagged"],
         collectionId: "c-1",
       },
       areas: ["Direito", "Português, língua"],

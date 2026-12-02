@@ -92,7 +92,7 @@ describe("TopicMenus", () => {
 });
 
 describe("StatusFilter", () => {
-  it("offers_three_toggles_with_counts_in_order", () => {
+  it("offers_four_toggles_with_counts_in_order", () => {
     render(() => (
       <StatusFilter counts={summary.byStatus} selected={["wrong"]} onChange={vi.fn()} />
     ));
@@ -100,6 +100,7 @@ describe("StatusFilter", () => {
     expect(buttons.map((button) => button.textContent)).toEqual([
       "Nunca resolvidas 61",
       "Erradas 22",
+      "Acertadas 54",
       "Sinalizadas 3",
     ]);
     expect(buttons[1]).toHaveAttribute("aria-pressed", "true");

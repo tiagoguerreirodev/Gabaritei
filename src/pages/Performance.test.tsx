@@ -329,4 +329,44 @@ describe("Desempenho", () => {
     renderPerformance();
     expect(await screen.findByRole("alert")).toHaveTextContent("Falha ao calcular.");
   });
+
+  it("choosing 7 dias reloads with period week", async () => {
+    const { queries } = backend(data);
+    const user = userEvent.setup();
+    renderPerformance();
+    await screen.findByRole("list", { name: "Resumo" });
+
+    await user.selectOptions(screen.getByLabelText("Período"), "7 dias");
+
+    await waitFor(() => expect(queries.at(-1)).toMatchObject({ period: "week" }));
+  });
+
+  it("the period goes into the CSV export", async () => {
+    const { exports } = backend(data, true);
+    const user = userEvent.setup();
+    renderPerformance();
+    await screen.findByRole("list", { name: "Resumo" });
+
+    await user.selectOptions(screen.getByLabelText("Período"), "1 mês");
+    await user.click(screen.getByRole("button", { name: "Exportar CSV" }));
+
+    await waitFor(() => expect(exports).toHaveLength(1));
+    expect(exports[0]).toMatchObject({ period: "month" });
+  });
+
+  it("a period with no answers shows the empty state and clears with the filters", async () => {
+    const { queries } = backend({ ...emptyPerformance, overall: stats(0, 0, 0, 12) });
+    const user = userEvent.setup();
+    renderPerformance();
+    await screen.findByText("Nenhuma tentativa finalizada ainda.");
+
+    await user.selectOptions(screen.getByLabelText("Período"), "1 dia");
+    expect(
+      await screen.findByText("Nenhuma tentativa finalizada com estes filtros."),
+    ).toBeVisible();
+
+    await user.click(screen.getAllByRole("button", { name: "Limpar filtros" })[0]!);
+    await waitFor(() => expect(queries.at(-1)).toMatchObject({ period: "all" }));
+    expect(screen.getByLabelText("Período")).toHaveValue("all");
+  });
 });

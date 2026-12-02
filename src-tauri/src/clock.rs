@@ -8,6 +8,11 @@ pub fn now() -> String {
     format(OffsetDateTime::now_utc())
 }
 
+/// Seconds since the Unix epoch, for expiry checks on tokens.
+pub fn unix_seconds() -> i64 {
+    OffsetDateTime::now_utc().unix_timestamp()
+}
+
 /// Formats a UTC instant the way the database stores it.
 pub fn format(instant: OffsetDateTime) -> String {
     let description =

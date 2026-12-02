@@ -22,16 +22,16 @@ A personal desktop app for one person on two computers (Windows 11 and an Apple 
 If a task seems to need breaking any of these, stop and ask the owner.
 
 1. **No spoilers.** A question's answer key and explanation must never reach the frontend before the user has answered that question. Enforce this in the Rust backend, not only in the UI. The package preview shows only counts, validation problems and blind-check verdicts, plus the **stem and options** (never the key, explanation or references) of questions the blind check flagged.
-2. **AI only through the user's local CLIs.** Call the installed, already-logged-in `claude` (Claude Code, `claude -p`) and `codex` (`codex exec`) as subprocesses.
-   - **Never** implement OAuth.
-   - **Never** call the Anthropic or OpenAI APIs directly.
+2. **AI only through the user's local CLIs, plus one owner-approved exception.** Call the installed, already-logged-in `claude` (Claude Code, `claude -p`) and `codex` (`codex exec`) as subprocesses.
+   - **Never** implement OAuth for them, and **never** call the Anthropic or OpenAI APIs directly for them.
    - **Never** read, copy, log or store their credential files.
+   - **Exception (owner-approved 2026-12-01): Pi with a ChatGPT login.** The app runs its own OAuth (authorization code with PKCE and a loopback redirect, `ai/pi_auth.rs`) and calls the OpenAI API with that bearer token. The tokens live only in the OS keychain through `Secrets`: never in SQLite, logs, exports, backups or git. Nothing else may call a provider API directly.
    - Agents get **read-only** tools only: no file edits and no shell, except Codex's own shell inside its read-only sandbox, which it needs to read attachments (owner-approved).
    - The **blind check never receives the answer key or explanation.**
 3. **Study data never goes into git.** No databases, exports, backups or real question banks in the repo. Tests build small synthetic fixtures in code.
 4. **History is never capped or deleted.** Every attempt is kept. Only *abandoning* an unfinished attempt deletes it.
 5. **No hard-coded personal values.** No usernames, home paths or repository names in app code. Paths come from settings or the OS app-data directory.
-6. **Stay in scope.** Anything in spec §6 "Explicitly out of scope" must not be added: GitHub sync, essays, timer, syllabus, OAuth and so on. If something seems missing, open an issue instead of building it.
+6. **Stay in scope.** Anything in spec §6 "Explicitly out of scope" must not be added: GitHub sync, essays, timer, syllabus and so on. If something seems missing, open an issue instead of building it.
 7. **Spec changes need the owner.** If an issue conflicts with `docs/spec.md`, or a decision is missing, ask. Don't guess. After the owner approves a change, update the spec in the same PR.
 
 ## Languages

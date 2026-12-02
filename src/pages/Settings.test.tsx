@@ -86,6 +86,8 @@ function backend(
         stored = { ...stored, hasRemnoteToken: Boolean(token) };
         return stored.hasRemnoteToken;
       }
+      case "pi_logged_in":
+        return false;
       case "cli_test":
         return {
           agent: "codex",

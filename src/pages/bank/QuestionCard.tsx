@@ -63,6 +63,15 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
     }
   };
 
+  const toggleAnnulled = async (current: AnswerResult) => {
+    try {
+      const update = current.reveal.annulled ? api.unannulAnswer : api.annulAnswer;
+      setState({ answered: await update(current.id) });
+    } catch (error) {
+      showError(error);
+    }
+  };
+
   const toggleEliminated = (optionId: string) => {
     const next = new Set(eliminated());
     if (!next.delete(optionId)) next.add(optionId);
@@ -192,6 +201,15 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
       </Show>
       <Show when={reveal()}>
         {(revealed) => <RevealSection reveal={revealed()} keyLetter={keyLetter()} />}
+      </Show>
+      <Show when={result()}>
+        {(current) => (
+          <div class="confirm-row">
+            <button type="button" class="btn" onClick={() => void toggleAnnulled(current())}>
+              {current().reveal.annulled ? "Restaurar" : "Anular"}
+            </button>
+          </div>
+        )}
       </Show>
     </article>
   );

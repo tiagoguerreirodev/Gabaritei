@@ -10,6 +10,8 @@ import RichText from "../../components/RichText";
 import { showError } from "../../components/toasts";
 import { formatDayMonth, optionLetters } from "../../format";
 import { outcomeText, questionTypeLabel } from "../../labels";
+import { mergeExplanation } from "./mergeExplanation";
+import RecheckPanel from "./RecheckPanel";
 
 /** A card always loads clean; answering is a new record, never the stored one. */
 type CardState = "clean" | { marked: string } | { answered: AnswerResult };
@@ -25,6 +27,7 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
   const [eliminated, setEliminated] = createSignal<ReadonlySet<string>>(new Set());
   const [flagged, setFlagged] = createSignal(untrack(() => props.card.flagged));
   const [answering, setAnswering] = createSignal(false);
+  const [explaining, setExplaining] = createSignal(false);
   const letters = () => optionLetters(props.card);
 
   const result = () => {
@@ -70,6 +73,22 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
     } catch (error) {
       showError(error);
     }
+  };
+
+  const explain = async (current: AnswerResult) => {
+    setExplaining(true);
+    try {
+      const explained = await api.explainAsk(current.id);
+      setState({ answered: mergeExplanation(current, explained) });
+    } catch (error) {
+      showError(error);
+    } finally {
+      setExplaining(false);
+    }
+  };
+
+  const applyRecheck = async (current: AnswerResult) => {
+    setState({ answered: await api.recheckApply(current.id) });
   };
 
   const toggleEliminated = (optionId: string) => {
@@ -204,11 +223,38 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
       </Show>
       <Show when={result()}>
         {(current) => (
-          <div class="confirm-row">
-            <button type="button" class="btn" onClick={() => void toggleAnnulled(current())}>
-              {current().reveal.annulled ? "Restaurar" : "Anular"}
-            </button>
-          </div>
+          <>
+            <Show when={!current().reveal.explanation.trim()}>
+              <div class="ai-panel">
+                <p class="muted">Esta questão não tem explicação.</p>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={explaining()}
+                  onClick={() => void explain(current())}
+                >
+                  {explaining() ? "Escrevendo a explicação…" : "Explicar"}
+                </button>
+                <Show when={explaining()}>
+                  <button type="button" class="btn" onClick={() => void api.aiRequestCancel()}>
+                    Cancelar
+                  </button>
+                </Show>
+              </div>
+            </Show>
+            <RecheckPanel
+              card={props.card}
+              onAsk={() => api.recheckAsk(current().id)}
+              onApply={() => applyRecheck(current())}
+              onDismiss={() => api.recheckDismiss(current().id)}
+              onCancel={() => void api.aiRequestCancel()}
+            />
+            <div class="confirm-row">
+              <button type="button" class="btn" onClick={() => void toggleAnnulled(current())}>
+                {current().reveal.annulled ? "Restaurar" : "Anular"}
+              </button>
+            </div>
+          </>
         )}
       </Show>
     </article>

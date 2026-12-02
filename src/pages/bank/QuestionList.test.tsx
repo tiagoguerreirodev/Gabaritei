@@ -77,6 +77,28 @@ describe("QuestionList", () => {
     expect(calls.map((call) => call.after?.rowid ?? null)).toEqual([null, 1, 2, 1]);
   });
 
+  it("clicking Próxima twice before the page arrives moves only one page", async () => {
+    let releaseSecondPage: () => void = () => {};
+    const calls: (PageCursor | null)[] = [];
+    mockIPC((command, args) => {
+      if (command !== "questions_page") return;
+      const { after } = args as { after: PageCursor | null };
+      calls.push(after);
+      if (after === null) return { items: [card("Primeira")], next: cursor(1), total: 45 };
+      return new Promise<QuestionPage>((resolve) => {
+        releaseSecondPage = () => resolve({ items: [card("Segunda")], next: cursor(2), total: 45 });
+      });
+    });
+    renderList(() => noFilter);
+    const next = await screen.findByRole("button", { name: "Próxima" });
+    await userEvent.click(next);
+    await userEvent.click(next);
+    releaseSecondPage();
+    expect(await screen.findByText("Segunda")).toBeInTheDocument();
+    expect(screen.getByText("Página 2 de 3")).toBeInTheDocument();
+    expect(calls.map((after) => after?.rowid ?? null)).toEqual([null, 1]);
+  });
+
   it("changing the filter goes back to page 1", async () => {
     backend();
     const [filter, setFilter] = createSignal(noFilter);

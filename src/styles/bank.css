@@ -11,8 +11,3 @@
 .filter-bar select {
   min-width: 14rem;
 }
-
-/* The pagination sits under the result: the grid gap plus this makes space-8. */
-.bank-layout > .pagination {
-  margin-top: var(--space-3);
-}

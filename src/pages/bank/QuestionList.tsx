@@ -16,15 +16,6 @@ import { EmptyState, Loading, ResourceView } from "../../components/states";
 /** Questions per page; the backend's `PAGE_SIZE`. */
 const PAGE_SIZE = 20;
 
-/**
- * Cursors of the pages visited so far for one filter: `cursors[n - 1]` opens page `n`, and
- * the first is always `null`. Keeping the filter with them drops the trail when it changes.
- */
-interface Trail {
-  filterKey: string;
-  cursors: (PageCursor | null)[];
-}
-
 /** One page of the questions a filter matches, with Anterior and Próxima under it. */
 export default function QuestionList(props: {
   filter: QuestionFilter;
@@ -33,24 +24,26 @@ export default function QuestionList(props: {
   onClearFilters?: () => void;
 }) {
   const filterKey = createMemo(() => JSON.stringify(props.filter));
-  const [visited, setVisited] = createSignal<Trail>({ filterKey: "", cursors: [null] });
+  /** Cursors of the pages visited: `cursors[n - 1]` opens page `n`, and the first is `null`. */
+  const [cursors, setCursors] = createSignal<(PageCursor | null)[]>([null]);
   // Forget the pages of the old filter, so coming back to it starts at page 1.
-  createComputed(() => setVisited({ filterKey: filterKey(), cursors: [null] }));
-  const trail = (): Trail =>
-    visited().filterKey === filterKey() ? visited() : { filterKey: filterKey(), cursors: [null] };
-  const page = () => trail().cursors.length;
-  const source = () => ({ filter: props.filter, after: trail().cursors[page() - 1] ?? null });
+  createComputed(() => {
+    filterKey();
+    setCursors([null]);
+  });
+  const page = () => cursors().length;
+  const source = () => ({ filter: props.filter, after: cursors()[page() - 1] ?? null });
   const [questions, { refetch }] = createResource(source, ({ filter, after }) =>
     api.questionsPage(filter, after),
   );
-  /** The page on screen; the previous one stays until the next arrives. */
+  /** The page on screen; the previous one stays until the next arrives, with the pager disabled. */
   const current = () => (questions.error ? undefined : questions.latest);
 
   const goNext = () => {
     const next = current()?.next;
-    if (next) setVisited({ ...trail(), cursors: [...trail().cursors, next] });
+    if (next) setCursors([...cursors(), next]);
   };
-  const goPrevious = () => setVisited({ ...trail(), cursors: trail().cursors.slice(0, -1) });
+  const goPrevious = () => setCursors(cursors().slice(0, -1));
 
   return (
     <ResourceView
@@ -90,13 +83,23 @@ export default function QuestionList(props: {
               </For>
             </ol>
             <nav class="question-pager" aria-label="Páginas">
-              <button type="button" class="btn" disabled={page() <= 1} onClick={goPrevious}>
+              <button
+                type="button"
+                class="btn"
+                disabled={questions.loading || page() <= 1}
+                onClick={goPrevious}
+              >
                 Anterior
               </button>
               <span class="question-pager-text" aria-live="polite">
                 Página {page()} de {Math.max(1, Math.ceil(loaded().total / PAGE_SIZE))}
               </span>
-              <button type="button" class="btn" disabled={!loaded().next} onClick={goNext}>
+              <button
+                type="button"
+                class="btn"
+                disabled={questions.loading || !loaded().next}
+                onClick={goNext}
+              >
                 Próxima
               </button>
             </nav>

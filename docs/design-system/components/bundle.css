@@ -1473,12 +1473,6 @@ a {
 .breakdown .stat-value {
   font-size: 1.25rem;
 }
-.result-settings {
-  display: grid;
-  gap: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--rule);
-}
 .radio-row {
   display: flex;
   flex-wrap: wrap;
@@ -1502,34 +1496,6 @@ a {
 .radio-row input {
   margin: 0;
   accent-color: var(--accent);
-}
-.result-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-/* Full width under the filter bar: settings on one line, the button at the end */
-.bank-layout .result-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-4) var(--space-6);
-}
-.bank-layout .result-settings .form-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-.bank-layout .result-settings .field:has(input[type="number"]) {
-  width: 7rem;
-}
-.bank-layout .result-settings .field .input {
-  width: 100%;
-}
-.bank-layout .result-actions {
-  margin-left: auto;
 }
 
 /* ---- Histórico: open attempts, then finished ones ---- */

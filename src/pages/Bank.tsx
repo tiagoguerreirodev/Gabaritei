@@ -6,7 +6,7 @@ import type { TopicTree } from "../bindings/TopicTree";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
 import QuestionList from "./bank/QuestionList";
-import ReadOnlyQuestionCard from "./bank/ReadOnlyQuestionCard";
+import QuestionCard from "./bank/QuestionCard";
 import ResultPanel from "./bank/ResultPanel";
 import ActiveFilters from "./bank/ActiveFilters";
 import CollectionMenu from "./bank/CollectionMenu";
@@ -158,9 +158,7 @@ export default function Bank() {
                   <QuestionList
                     filter={filter()}
                     onClearFilters={filtering() ? clearFilters : undefined}
-                    renderCard={(card, index) => (
-                      <ReadOnlyQuestionCard card={card} number={index + 1} />
-                    )}
+                    renderCard={(card, index) => <QuestionCard card={card} number={index + 1} />}
                   />
                 )}
               </Show>

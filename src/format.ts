@@ -7,6 +7,10 @@ export const formatNumber = (n: number, options?: Intl.NumberFormatOptions) =>
 /** pt-BR date, e.g. 19/11/2026. */
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
+/** pt-BR day and month, e.g. 12/11. */
+export const formatDayMonth = (iso: string) =>
+  new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 

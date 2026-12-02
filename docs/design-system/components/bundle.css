@@ -1433,20 +1433,17 @@ a {
   gap: var(--space-3);
   max-width: none;
 }
-.question-card-options {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.question-card-options li {
+.question-card-header {
   display: flex;
+  align-items: center;
   gap: var(--space-3);
 }
-.question-card-letter {
-  flex: none;
-  font-weight: 600;
+.question-card-header .btn {
+  margin-left: auto;
+}
+.question-card .confirm-row {
+  display: flex;
+  justify-content: flex-end;
 }
 .question-pager {
   display: flex;

@@ -18,6 +18,10 @@ loggedIn: boolean | null,
  */
 isPi: boolean | null, 
 /**
+ * Whether the pinned Pi extensions are installed. `true` for the other CLIs, which have none.
+ */
+extensionsReady: boolean, 
+/**
  * pt-BR summary, safe to show as is.
  */
 message: string, };

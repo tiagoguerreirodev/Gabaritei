@@ -105,6 +105,7 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::save_ai_settings,
             commands::set_remnote_token,
             commands::cli_test,
+            commands::pi_install_extensions,
             commands::pi_logged_in,
             commands::pi_login,
             commands::pi_login_cancel,

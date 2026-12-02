@@ -6,6 +6,7 @@ import type { CliStatus } from "../../bindings/CliStatus";
 import { errorMessage } from "../../components/states";
 import { agentLabels, agents } from "../../labels";
 import ChatgptLogin from "./ChatgptLogin";
+import PiExtensions from "./PiExtensions";
 
 /** Where each CLI is, with a test button for its version and login state. */
 export default function AgentsSection(props: {
@@ -84,6 +85,7 @@ export default function AgentsSection(props: {
         }}
       </For>
       <ChatgptLogin />
+      <PiExtensions />
     </section>
   );
 }

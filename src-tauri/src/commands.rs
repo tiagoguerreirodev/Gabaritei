@@ -599,6 +599,16 @@ pub fn cli_test(
     settings::test_cli(&db, &secrets, &paths, agent)
 }
 
+/// Installs the pinned Pi extensions and returns Pi's fresh status.
+#[tauri::command(async)]
+pub fn pi_install_extensions(
+    db: State<'_, Database>,
+    secrets: State<'_, Secrets>,
+    paths: State<'_, AppPaths>,
+) -> AppResult<CliStatus> {
+    settings::install_pi_extensions(&db, &secrets, &paths)
+}
+
 /// Whether this computer is signed in to ChatGPT for Pi. Never returns the tokens.
 #[tauri::command(async)]
 pub fn pi_logged_in(secrets: State<'_, Secrets>) -> AppResult<bool> {

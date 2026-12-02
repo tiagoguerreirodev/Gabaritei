@@ -9,6 +9,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub(crate) use page::card;
 pub use page::{LastAnswer, PAGE_SIZE, PageCursor, QuestionCard, QuestionPage, page};
 
 use crate::answers::{ANSWER_TIME_SQL, HIT_SQL, MISS_SQL};
@@ -108,7 +109,26 @@ pub struct SelectionSummary {
 
 /// The ids of the non-annulled questions the filter matches.
 fn matching_ids(conn: &Connection, filter: &QuestionFilter) -> AppResult<HashSet<QuestionId>> {
-    let candidates = load_candidates(conn, filter)?;
+    Ok(matching(conn, filter, Annulment::Excluded)?
+        .into_iter()
+        .collect())
+}
+
+/// The ids of the questions the filter matches, annulled ones included: the answer history keeps
+/// them, so a correction never makes a past answer vanish.
+pub(crate) fn matching_ids_with_annulled(
+    conn: &Connection,
+    filter: &QuestionFilter,
+) -> AppResult<Vec<QuestionId>> {
+    matching(conn, filter, Annulment::Included)
+}
+
+fn matching(
+    conn: &Connection,
+    filter: &QuestionFilter,
+    annulment: Annulment,
+) -> AppResult<Vec<QuestionId>> {
+    let candidates = load_candidates(conn, filter, annulment)?;
     Ok(candidates
         .iter()
         .filter(|candidate| candidate.matches(filter))
@@ -117,7 +137,7 @@ fn matching_ids(conn: &Connection, filter: &QuestionFilter) -> AppResult<HashSet
 }
 
 pub fn summary(conn: &Connection, filter: &QuestionFilter) -> AppResult<SelectionSummary> {
-    let candidates = load_candidates(conn, filter)?;
+    let candidates = load_candidates(conn, filter, Annulment::Excluded)?;
     let matching: Vec<&Candidate> = candidates.iter().filter(|c| c.matches(filter)).collect();
 
     let by_area = area_counts(&matching);
@@ -199,6 +219,13 @@ fn count(candidates: &[Candidate], keep: impl Fn(&Candidate) -> bool) -> u32 {
     candidates.iter().filter(|c| keep(c)).count() as u32
 }
 
+/// Whether annulled questions are candidates.
+#[derive(Clone, Copy)]
+enum Annulment {
+    Excluded,
+    Included,
+}
+
 /// What is known about a question for the status rules.
 struct QuestionFacts {
     answered: bool,
@@ -253,9 +280,13 @@ impl Candidate {
     }
 }
 
-/// Every valid question inside the filter's collection, with its facts. A fixed number of
-/// queries, whatever the size of the bank.
-fn load_candidates(conn: &Connection, filter: &QuestionFilter) -> AppResult<Vec<Candidate>> {
+/// Every question inside the filter's collection, with its facts; annulled ones only when
+/// `annulment` says so. A fixed number of queries, whatever the size of the bank.
+fn load_candidates(
+    conn: &Connection,
+    filter: &QuestionFilter,
+    annulment: Annulment,
+) -> AppResult<Vec<Candidate>> {
     let in_collection = match &filter.collection_id {
         Some(id) => Some(question_set(
             conn,
@@ -270,7 +301,10 @@ fn load_candidates(conn: &Connection, filter: &QuestionFilter) -> AppResult<Vec<
     let latest_correct = latest_answer_questions(conn, HIT_SQL)?;
     let flagged = question_set(conn, "SELECT id FROM questions WHERE flagged = 1", [])?;
 
-    let mut stmt = conn.prepare("SELECT id FROM questions WHERE annulled = 0 ORDER BY id")?;
+    let mut stmt = conn.prepare(match annulment {
+        Annulment::Excluded => "SELECT id FROM questions WHERE annulled = 0 ORDER BY id",
+        Annulment::Included => "SELECT id FROM questions ORDER BY id",
+    })?;
     let ids = stmt
         .query_map([], |r| r.get::<_, QuestionId>(0))?
         .collect::<Result<Vec<_>, _>>()?;
@@ -324,7 +358,7 @@ fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<To
 }
 
 /// Questions whose latest answer (by time, then id) satisfies `predicate`, an SQL condition over
-/// the answer `r` and its question `q`.
+/// the answer `r` and its question `q`. Annulled questions never hold a status.
 fn latest_answer_questions(conn: &Connection, predicate: &str) -> AppResult<HashSet<QuestionId>> {
     question_set(
         conn,
@@ -336,7 +370,7 @@ fn latest_answer_questions(conn: &Connection, predicate: &str) -> AppResult<Hash
                FROM answers r)
              SELECT r.question_id FROM latest r
              JOIN questions q ON q.id = r.question_id
-             WHERE r.rank = 1 AND {predicate}"
+             WHERE r.rank = 1 AND q.annulled = 0 AND {predicate}"
         ),
         [],
     )
@@ -345,4 +379,4 @@ fn latest_answer_questions(conn: &Connection, predicate: &str) -> AppResult<Hash
 mod page;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

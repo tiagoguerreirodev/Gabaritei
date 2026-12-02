@@ -26,6 +26,9 @@ import type { GenerateRequest } from "./bindings/GenerateRequest";
 import type { GenerationStatus } from "./bindings/GenerationStatus";
 import type { DraftListItem } from "./bindings/DraftListItem";
 import type { DraftSummary } from "./bindings/DraftSummary";
+import type { HistoryCursor } from "./bindings/HistoryCursor";
+import type { HistoryDetail } from "./bindings/HistoryDetail";
+import type { HistoryPage } from "./bindings/HistoryPage";
 import type { HomeSummary } from "./bindings/HomeSummary";
 import type { ImportAllOutcome } from "./bindings/ImportAllOutcome";
 import type { ImportMode } from "./bindings/ImportMode";
@@ -114,6 +117,12 @@ export const api = {
   /** Answers a question on its own; the reply carries the revealed key. */
   answerQuestion: (questionId: string, choice: string) =>
     call<AnswerResult>("answer_question", { questionId, choice }),
+  /** One page of the answer history, newest first: outcomes only, no choices or keys. */
+  answerHistory: (filter: QuestionFilter, before?: HistoryCursor) =>
+    call<HistoryPage>("answer_history", { filter, before: before ?? null }),
+  /** An answered question with the answer given and its reveal. */
+  answerHistoryDetail: (answerId: string) =>
+    call<HistoryDetail>("answer_history_detail", { answerId }),
   /** Annuls the question behind an answer; it leaves every score. */
   annulAnswer: (answerId: string) => call<AnswerResult>("annul_answer", { answerId }),
   /** Restores the question behind an answer to every score. */

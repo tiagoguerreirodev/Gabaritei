@@ -8,6 +8,7 @@
 //! **Retroactive scoring.** An answer stores only the choice and its time. Key, explanation and
 //! annulment are read from the current question, so corrections re-score every past answer.
 
+mod history;
 mod scoring;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -18,6 +19,9 @@ use crate::bank::QuestionOption;
 use crate::error::{AppError, AppResult};
 use crate::ids::{AnswerId, QuestionId};
 
+pub use history::{
+    HISTORY_PAGE, HistoryCursor, HistoryDetail, HistoryLine, HistoryPage, history, history_detail,
+};
 pub(crate) use scoring::{ANSWER_TIME_SQL, HIT_SQL, MISS_SQL};
 pub use scoring::{Outcome, QuestionStatus, Score, outcome};
 

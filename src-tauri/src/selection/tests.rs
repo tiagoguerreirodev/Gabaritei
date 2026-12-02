@@ -10,8 +10,8 @@ const T2: &str = "2026-11-02T10:00:00.000Z";
 const STEM: &str = "ENUNCIADO-";
 const EXPLANATION: &str = "EXPLICACAO-SECRETA";
 
-pub(super) struct World {
-    pub(super) db: Database,
+pub(crate) struct World {
+    pub(crate) db: Database,
 }
 
 /// `(local id, topics)` where each topic is `(area, name)`.
@@ -34,7 +34,7 @@ fn world(questions: &[(&str, &[(&str, &str)])]) -> World {
     World { db }
 }
 
-pub(super) fn simple(locals: &[&str]) -> World {
+pub(crate) fn simple(locals: &[&str]) -> World {
     let questions: Vec<_> = locals
         .iter()
         .map(|l| (*l, &[("Direito", "A")][..]))
@@ -43,7 +43,7 @@ pub(super) fn simple(locals: &[&str]) -> World {
 }
 
 impl World {
-    pub(super) fn id(&self, local: &str) -> QuestionId {
+    pub(crate) fn id(&self, local: &str) -> QuestionId {
         self.db
             .with(|c| {
                 Ok(c.query_row(
@@ -80,7 +80,7 @@ impl World {
         }
     }
 
-    fn topic(&self, name: &str) -> TopicId {
+    pub(crate) fn topic(&self, name: &str) -> TopicId {
         self.db
             .with(|c| {
                 Ok(c.query_row(
@@ -92,7 +92,7 @@ impl World {
             .unwrap()
     }
 
-    pub(super) fn annul(&self, local: &str) {
+    pub(crate) fn annul(&self, local: &str) {
         let id = self.id(local);
         self.db
             .with(|c| {
@@ -105,7 +105,7 @@ impl World {
     }
 
     /// A standalone answer to `local` at `at`; `kind` is `"right"` or `"wrong"`.
-    pub(super) fn answer(&self, local: &str, kind: &str, at: &str) {
+    pub(crate) fn answer(&self, local: &str, kind: &str, at: &str) {
         let (id, choice) = (self.id(local), self.choice(local, kind));
         self.db
             .with(|c| {
@@ -130,7 +130,7 @@ impl World {
             .unwrap();
     }
 
-    fn collection(&self, id: &str, locals: &[&str]) {
+    pub(crate) fn collection(&self, id: &str, locals: &[&str]) {
         let ids: Vec<_> = locals.iter().map(|l| self.id(l)).collect();
         self.db
             .transaction(|tx| {
@@ -231,7 +231,7 @@ fn wrong_means_the_latest_answer_is_wrong() {
 
     let wrong = world
         .db
-        .with(|c| load_candidates(c, &statuses(&[Wrong])))
+        .with(|c| load_candidates(c, &statuses(&[Wrong]), Annulment::Excluded))
         .unwrap()
         .into_iter()
         .filter(|c| c.has_status(&statuses(&[Wrong])))

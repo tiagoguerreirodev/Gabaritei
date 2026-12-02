@@ -124,6 +124,25 @@ pub fn questions_page(
     db.with(|conn| crate::selection::page(conn, &filter, after.as_ref()))
 }
 
+/// One page of the answer history for the filter: outcomes only, never choices or keys.
+#[tauri::command(async)]
+pub fn answer_history(
+    db: State<'_, Database>,
+    filter: crate::selection::QuestionFilter,
+    before: Option<answers::HistoryCursor>,
+) -> AppResult<answers::HistoryPage> {
+    db.with(|conn| answers::history(conn, &filter, before.as_ref()))
+}
+
+/// An answered question with the answer given and its reveal.
+#[tauri::command(async)]
+pub fn answer_history_detail(
+    db: State<'_, Database>,
+    answer_id: AnswerId,
+) -> AppResult<answers::HistoryDetail> {
+    db.with(|conn| answers::history_detail(conn, &answer_id))
+}
+
 /// Creates a topic ahead of time and returns it with the spelling it was stored under.
 #[tauri::command(async)]
 pub fn create_topic(db: State<'_, Database>, path: TopicPath) -> AppResult<TopicPath> {

@@ -1,9 +1,11 @@
 import { A } from "@solidjs/router";
 import { createAction } from "../actions";
+import { periodLabels, periods } from "../labels";
 import FilterSelect from "../components/FilterSelect";
 import { For, Show, createEffect, createResource, createSignal } from "solid-js";
 import { api } from "../api";
 import type { FilterOptions } from "../bindings/FilterOptions";
+import type { Period } from "../bindings/Period";
 import type { PerformanceQuery } from "../bindings/PerformanceQuery";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import { showSuccess } from "../components/toasts";
@@ -51,11 +53,13 @@ function WeakTopicRow(props: { topic: WeakTopic }) {
 export default function Performance() {
   const [contest, setContest] = createSignal("");
   const [board, setBoard] = createSignal("");
+  const [period, setPeriod] = createSignal<Period>("all");
   const exporting = createAction();
 
   const query = (): PerformanceQuery => ({
     contest: contest() || null,
     board: board() || null,
+    period: period(),
     utcOffsetMinutes: localOffsetMinutes(),
   });
   const [result, { refetch }] = createResource(query, (q) => api.performance(q));
@@ -67,10 +71,11 @@ export default function Performance() {
     const loaded = current();
     if (loaded) setOptions(loaded.filters);
   });
-  const filtering = () => contest() !== "" || board() !== "";
+  const filtering = () => contest() !== "" || board() !== "" || period() !== "all";
   const clearFilters = () => {
     setContest("");
     setBoard("");
+    setPeriod("all");
   };
 
   const exportCsv = () => {
@@ -108,6 +113,21 @@ export default function Performance() {
           options={options().boards ?? []}
           onChange={setBoard}
         />
+        <label class="field">
+          <span class="field-label">Período</span>
+          <select
+            class="input"
+            value={period()}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setPeriod(periods.find((option) => option === value) ?? "all");
+            }}
+          >
+            <For each={periods}>
+              {(option) => <option value={option}>{periodLabels[option]}</option>}
+            </For>
+          </select>
+        </label>
       </div>
 
       <Show when={result.loading && current()}>
@@ -146,7 +166,7 @@ export default function Performance() {
           >
             <p class="muted">
               {filtering()
-                ? "Tente outro concurso, banca ou modo."
+                ? "Tente outro concurso, banca ou período."
                 : "Importe o banco do Caderno Local em Início ou em Configurações."}
             </p>
           </EmptyState>

@@ -18,13 +18,16 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rusqlite::{Connection, named_params};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use ts_rs::TS;
 
 use crate::ai::draft::DraftStatus;
 use crate::answers::{ANSWER_TIME_SQL, Outcome, Score, outcome};
 use crate::bank::TopicPath;
 pub use crate::bank::tags::FilterOptions;
-use crate::error::AppResult;
+use crate::clock;
+use crate::error::{AppError, AppResult};
 use crate::ids::{QuestionId, TopicId};
 use crate::ordering::{cmp_pt, some_first};
 
@@ -44,9 +47,49 @@ pub const TOPIC_TREND_WEEKS: usize = 8;
 pub struct PerformanceQuery {
     pub contest: Option<String>,
     pub board: Option<String>,
+    /// Only answers given inside this window count.
+    pub period: Period,
     /// Minutes to add to UTC to get the viewer's local time (−180 in Brasília). Decides which
     /// ISO week an answer belongs to.
     pub utc_offset_minutes: i32,
+}
+
+/// How far back answers count, counted from now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Period {
+    Day,
+    Week,
+    Month,
+    Year,
+    #[default]
+    All,
+}
+
+impl Period {
+    /// The earliest `answered_at` inside the period (an answer exactly at it counts), or `None`
+    /// for [`Period::All`]. Keeps the shape of `now`, so the text comparison in SQL stays valid.
+    pub fn since(self, now: &str) -> AppResult<Option<String>> {
+        let days = match self {
+            Period::Day => 1,
+            Period::Week => 7,
+            Period::Month => 30,
+            Period::Year => 365,
+            Period::All => return Ok(None),
+        };
+        let invalid = || AppError::Invalid("Data inválida.".into());
+        let instant = OffsetDateTime::parse(now, &Rfc3339).map_err(|_| invalid())?;
+        let start = instant
+            .checked_sub(time::Duration::days(days))
+            .ok_or_else(invalid)?;
+        let formatted = if now.contains('.') {
+            clock::format(start)
+        } else {
+            start.format(&Rfc3339).map_err(|_| invalid())?
+        };
+        Ok(Some(formatted))
+    }
 }
 
 /// Strength of one group of questions.
@@ -194,6 +237,9 @@ fn weakest_first(a: (&GroupStats, &str), b: (&GroupStats, &str)) -> Ordering {
     .then_with(|| cmp_pt(a.1, b.1))
 }
 
+/// The shared answer predicate, over `answers r`: inside the period, bounds included.
+const ANSWERS_IN_PERIOD: &str = "(:since IS NULL OR r.answered_at >= :since)";
+
 /// Contest and board must both match **the same collection** of the question.
 const FILTERS: &str = "
     AND ((:contest IS NULL AND :board IS NULL) OR EXISTS (
@@ -219,20 +265,25 @@ fn tag(value: &Option<String>) -> Option<&str> {
 // ---- Computation -----------------------------------------------------------------------------
 
 /// The whole performance record under the given filters.
-pub fn performance(conn: &Connection, query: &PerformanceQuery) -> AppResult<Performance> {
+pub fn performance(
+    conn: &Connection,
+    query: &PerformanceQuery,
+    now: &str,
+) -> AppResult<Performance> {
+    let since = query.period.since(now)?;
     let mut groups = StrengthGroups::default();
-    visit_topic_results(conn, query, |id, topic_id, path, row| {
+    visit_topic_results(conn, query, since.as_deref(), |id, topic_id, path, row| {
         groups.add(id, topic_id, path, row);
     })?;
     let overall = groups.overall.stats();
-    let mut areas = build_areas(groups.areas, topic_trends(conn, query)?);
+    let mut areas = build_areas(groups.areas, topic_trends(conn, query, since.as_deref())?);
     let weakest = weakest_topics(&areas);
     sort_areas(&mut areas);
     Ok(Performance {
         overall,
         areas,
         weakest,
-        trend: trend(conn, query)?,
+        trend: trend(conn, query, since.as_deref())?,
         filters: filter_options(conn)?,
     })
 }
@@ -240,6 +291,7 @@ pub fn performance(conn: &Connection, query: &PerformanceQuery) -> AppResult<Per
 fn visit_topic_results(
     conn: &Connection,
     query: &PerformanceQuery,
+    since: Option<&str>,
     mut visit: impl FnMut(&QuestionId, TopicId, TopicPath, &Row),
 ) -> AppResult<()> {
     // One row per (question, topic). `latest` keeps the newest answer of each question.
@@ -249,7 +301,7 @@ fn visit_topic_results(
                     ROW_NUMBER() OVER (
                         PARTITION BY r.question_id
                         ORDER BY {ANSWER_TIME_SQL} DESC, r.id DESC) AS rn
-             FROM answers r)
+             FROM answers r WHERE {ANSWERS_IN_PERIOD})
          SELECT q.id, q.answer_id, q.annulled, t.id, t.area, t.matter, t.topic,
                 l.question_id IS NOT NULL, l.choice
          FROM questions q
@@ -260,6 +312,7 @@ fn visit_topic_results(
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query(named_params! {
+        ":since": since,
         ":contest": tag(&query.contest),
         ":board": tag(&query.board),
     })?;
@@ -419,6 +472,7 @@ pub fn bank_strength(conn: &Connection) -> AppResult<Vec<AreaStats>> {
     visit_topic_results(
         conn,
         &PerformanceQuery::default(),
+        None,
         |id, topic_id, path, row| {
             groups.add(id, topic_id, path, row);
         },
@@ -426,11 +480,21 @@ pub fn bank_strength(conn: &Connection) -> AppResult<Vec<AreaStats>> {
     Ok(build_areas(groups.areas, HashMap::new()))
 }
 
-fn trend(conn: &Connection, query: &PerformanceQuery) -> AppResult<Vec<WeekPoint>> {
+fn trend(
+    conn: &Connection,
+    query: &PerformanceQuery,
+    since: Option<&str>,
+) -> AppResult<Vec<WeekPoint>> {
     let mut weeks: BTreeMap<String, Score> = BTreeMap::new();
-    visit_weekly_answers(conn, query, WeeklyScope::Overall, |_, week, result| {
-        weeks.entry(week).or_default().record(result);
-    })?;
+    visit_weekly_answers(
+        conn,
+        query,
+        since,
+        WeeklyScope::Overall,
+        |_, week, result| {
+            weeks.entry(week).or_default().record(result);
+        },
+    )?;
     Ok(week_points(weeks))
 }
 
@@ -438,11 +502,13 @@ fn trend(conn: &Connection, query: &PerformanceQuery) -> AppResult<Vec<WeekPoint
 fn topic_trends(
     conn: &Connection,
     query: &PerformanceQuery,
+    since: Option<&str>,
 ) -> AppResult<HashMap<TopicId, Vec<WeekPoint>>> {
     let mut topics: HashMap<TopicId, BTreeMap<String, Score>> = HashMap::new();
     visit_weekly_answers(
         conn,
         query,
+        since,
         WeeklyScope::PerTopic,
         |topic_id, week, result| {
             let Some(topic_id) = topic_id else { return };
@@ -476,6 +542,7 @@ enum WeeklyScope {
 fn visit_weekly_answers(
     conn: &Connection,
     query: &PerformanceQuery,
+    since: Option<&str>,
     scope: WeeklyScope,
     mut visit: impl FnMut(Option<TopicId>, String, Outcome),
 ) -> AppResult<()> {
@@ -493,10 +560,11 @@ fn visit_weekly_answers(
          FROM answers r
          JOIN questions q ON q.id = r.question_id
          {topic_join}
-         WHERE 1 = 1 {FILTERS}"
+         WHERE {ANSWERS_IN_PERIOD} {FILTERS}"
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query(named_params! {
+        ":since": since,
         ":offset": format!("{:+} minutes", offset_minutes(query)),
         ":contest": tag(&query.contest),
         ":board": tag(&query.board),
@@ -573,6 +641,7 @@ pub fn home(conn: &Connection) -> AppResult<HomeSummary> {
     visit_topic_results(
         conn,
         &PerformanceQuery::default(),
+        None,
         |id, topic_id, path, row| {
             groups.add(id, topic_id, path, row);
         },

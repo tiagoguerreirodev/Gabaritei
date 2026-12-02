@@ -1,6 +1,7 @@
 import type { Agent } from "./bindings/Agent";
 import type { Effort } from "./bindings/Effort";
 import type { Outcome } from "./bindings/Outcome";
+import type { Period } from "./bindings/Period";
 import type { QuestionType } from "./bindings/QuestionType";
 import type { Role } from "./bindings/Role";
 import type { StudyStatus } from "./bindings/StudyStatus";
@@ -66,4 +67,14 @@ export const studyStatusLabels: Record<StudyStatus, string> = {
   wrong: "Erradas",
   correct: "Acertadas",
   flagged: "Sinalizadas",
+};
+
+export const periods: Period[] = ["all", "day", "week", "month", "year"];
+
+export const periodLabels: Record<Period, string> = {
+  all: "Todo o período",
+  day: "1 dia",
+  week: "7 dias",
+  month: "1 mês",
+  year: "1 ano",
 };

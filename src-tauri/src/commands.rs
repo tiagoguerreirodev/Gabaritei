@@ -360,7 +360,7 @@ pub async fn import_data<R: Runtime>(app: AppHandle<R>) -> AppResult<bool> {
 /// Topic strength, weekly trend and filter options under the given filters.
 #[tauri::command(async)]
 pub fn performance(db: State<'_, Database>, query: PerformanceQuery) -> AppResult<Performance> {
-    db.with(|conn| metrics::performance(conn, &query))
+    db.with(|conn| metrics::performance(conn, &query, &crate::clock::now()))
 }
 
 /// The home page: summary cards and pending drafts.
@@ -378,7 +378,7 @@ pub async fn export_performance_csv<R: Runtime>(
 ) -> AppResult<bool> {
     let performance = app
         .state::<Database>()
-        .with(|conn| metrics::performance(conn, &query))?;
+        .with(|conn| metrics::performance(conn, &query, &crate::clock::now()))?;
     run_blocking(app, move |app| {
         let Some(file) = app
             .dialog()

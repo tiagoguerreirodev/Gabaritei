@@ -12,6 +12,13 @@ import { formatDayMonth, optionLetters } from "../../format";
 import { outcomeText, questionTypeLabel } from "../../labels";
 import { mergeExplanation } from "./mergeExplanation";
 import RecheckPanel from "./RecheckPanel";
+import useCardShortcuts from "./useCardShortcuts";
+
+/** How a card takes part in Foco: its keys act only while it is the question on screen. */
+export interface FocusControl {
+  active: boolean;
+  move: (delta: number) => void;
+}
 
 /** A card always loads clean; answering is a new record, never the stored one. */
 type CardState = "clean" | { marked: string } | { answered: AnswerResult };
@@ -21,7 +28,11 @@ type CardState = "clean" | { marked: string } | { answered: AnswerResult };
  * this card, which then shows the key and explanation the backend returned. Before that, nothing
  * about the key is on the card: the badge carries only the outcome and the date.
  */
-export default function QuestionCard(props: { card: QuestionCardData; number: number }) {
+export default function QuestionCard(props: {
+  card: QuestionCardData;
+  number: number;
+  focus?: FocusControl;
+}) {
   const [state, setState] = createSignal<CardState>("clean");
   // Eliminations are a reading aid: local, never saved.
   const [eliminated, setEliminated] = createSignal<ReadonlySet<string>>(new Set());
@@ -108,6 +119,21 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
       showError(error);
     }
   };
+
+  useCardShortcuts({
+    active: () => props.focus?.active ?? false,
+    card: () => props.card,
+    locked,
+    hasMarked: () => marked() !== null,
+    mark,
+    answerMarked: () => {
+      const optionId = marked();
+      if (optionId !== null) void answer(optionId);
+    },
+    toggleEliminated,
+    toggleFlag: () => void toggleFlag(),
+    move: (delta) => props.focus?.move(delta),
+  });
 
   // Enter on one of this card's options answers with it; the browser would only click it again.
   const answerOnEnter = (event: KeyboardEvent) => {

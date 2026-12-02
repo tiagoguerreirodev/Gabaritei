@@ -3,6 +3,7 @@ import { For, Show, createMemo, createResource } from "solid-js";
 import { api } from "../api";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
 import type { TopicTree } from "../bindings/TopicTree";
+import { useFocusMode } from "../focusMode";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
 import QuestionList from "./bank/QuestionList";
@@ -24,6 +25,9 @@ const presetButtons = [{ label: "Caderno de erros", preset: presets.errors }];
 export default function Bank() {
   const [params, setParams] = useSearchParams<BancoParams>();
   const state = createMemo(() => parseBanco(params));
+  const focus = () => params.foco === "1";
+  useFocusMode(focus);
+  const setFocus = (on: boolean) => setParams({ foco: on ? "1" : undefined }, { replace: true });
   const filterKey = () => JSON.stringify(state().filter);
 
   const [tree, { refetch: refetchTree }] = createResource(() => api.topicsTree());
@@ -94,6 +98,14 @@ export default function Bank() {
         {(loaded) => (
           <>
             <div class="bank-presets">
+              <button
+                type="button"
+                class="btn"
+                aria-pressed={focus()}
+                onClick={() => setFocus(!focus())}
+              >
+                Modo foco
+              </button>
               <For each={presetButtons}>
                 {({ label, preset }) => (
                   <button
@@ -108,57 +120,66 @@ export default function Bank() {
               </For>
             </div>
             <div class="bank-layout">
-              <form
-                class="card filter-panel"
-                aria-label="Filtros"
-                onSubmit={(e) => e.preventDefault()}
-              >
-                <StatusFilter
-                  counts={currentSummary()?.byStatus ?? []}
-                  selected={state().filter.statuses}
-                  onChange={(statuses) => updateFilter({ statuses })}
-                />
-                <div class="filter-selects">
-                  <TopicMenus
-                    tree={loaded()}
-                    counts={currentSummary() ?? { areaChoices: [], matterChoices: [], byTopic: [] }}
-                    scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
-                    onChange={(chosen) => updateScope(loaded(), chosen)}
+              <Show when={!focus()}>
+                <form
+                  class="card filter-panel"
+                  aria-label="Filtros"
+                  onSubmit={(e) => e.preventDefault()}
+                >
+                  <StatusFilter
+                    counts={currentSummary()?.byStatus ?? []}
+                    selected={state().filter.statuses}
+                    onChange={(statuses) => updateFilter({ statuses })}
                   />
-                  <CollectionMenu
-                    collectionId={state().filter.collectionId}
-                    onChange={(collectionId) => updateFilter({ collectionId })}
-                  />
-                </div>
-                <Show when={filtering()}>
-                  <ActiveFilters
-                    tree={loaded()}
-                    scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
-                    statuses={state().filter.statuses}
-                    collectionId={state().filter.collectionId}
-                    onScope={(chosen) => updateScope(loaded(), chosen)}
-                    onStatuses={(statuses) => updateFilter({ statuses })}
-                    onCollection={(collectionId) => updateFilter({ collectionId })}
-                    onClear={clearFilters}
-                  />
-                </Show>
-              </form>
-              <ResourceView
-                value={currentSummary()}
-                error={() => summary.error}
-                pending={!currentSummary()}
-                retrying={summary.loading}
-                onRetry={() => refetchSummary()}
-                placeholder={<Loading label="Contando questões…" />}
-              >
-                {(loadedSummary) => <ResultPanel summary={loadedSummary()} />}
-              </ResourceView>
+                  <div class="filter-selects">
+                    <TopicMenus
+                      tree={loaded()}
+                      counts={
+                        currentSummary() ?? { areaChoices: [], matterChoices: [], byTopic: [] }
+                      }
+                      scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
+                      onChange={(chosen) => updateScope(loaded(), chosen)}
+                    />
+                    <CollectionMenu
+                      collectionId={state().filter.collectionId}
+                      onChange={(collectionId) => updateFilter({ collectionId })}
+                    />
+                  </div>
+                  <Show when={filtering()}>
+                    <ActiveFilters
+                      tree={loaded()}
+                      scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
+                      statuses={state().filter.statuses}
+                      collectionId={state().filter.collectionId}
+                      onScope={(chosen) => updateScope(loaded(), chosen)}
+                      onStatuses={(statuses) => updateFilter({ statuses })}
+                      onCollection={(collectionId) => updateFilter({ collectionId })}
+                      onClear={clearFilters}
+                    />
+                  </Show>
+                </form>
+              </Show>
+              <Show when={!focus()}>
+                <ResourceView
+                  value={currentSummary()}
+                  error={() => summary.error}
+                  pending={!currentSummary()}
+                  retrying={summary.loading}
+                  onRetry={() => refetchSummary()}
+                  placeholder={<Loading label="Contando questões…" />}
+                >
+                  {(loadedSummary) => <ResultPanel summary={loadedSummary()} />}
+                </ResourceView>
+              </Show>
               <Show when={backendFilter()}>
                 {(filter) => (
                   <QuestionList
                     filter={filter()}
+                    focus={focus()}
                     onClearFilters={filtering() ? clearFilters : undefined}
-                    renderCard={(card, index) => <QuestionCard card={card} number={index + 1} />}
+                    renderCard={(card, index, focusControl) => (
+                      <QuestionCard card={card} number={index + 1} focus={focusControl} />
+                    )}
                   />
                 )}
               </Show>

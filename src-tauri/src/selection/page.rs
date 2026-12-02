@@ -13,7 +13,7 @@ use ts_rs::TS;
 use super::{QuestionFilter, matching_ids};
 use crate::answers::{ANSWER_TIME_SQL, Outcome, outcome};
 use crate::bank::{QuestionOption, QuestionType};
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::ids::QuestionId;
 
 /// Questions per page.
@@ -137,6 +137,16 @@ fn places_of(conn: &Connection, matching: &HashSet<QuestionId>) -> AppResult<Vec
         }
     }
     Ok(places)
+}
+
+/// The card of one question, with its latest answer for the badge. An unknown id is refused.
+pub(crate) fn card(conn: &Connection, id: &QuestionId) -> AppResult<QuestionCard> {
+    let ids = [id];
+    let mut card = load_cards(conn, &ids)?
+        .pop()
+        .ok_or_else(|| AppError::Invalid("Questão não encontrada.".into()))?;
+    card.last = latest_answers(conn, &ids)?.remove(id);
+    Ok(card)
 }
 
 /// The cards for `ids`, in the order of `ids`. One query.

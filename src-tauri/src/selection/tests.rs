@@ -1,5 +1,4 @@
 use super::*;
-use crate::attempts::{FeedbackMode, SourceKind};
 use crate::bank::question::tests::multiple;
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
@@ -131,26 +130,6 @@ impl World {
             .unwrap();
     }
 
-    /// An unfinished Simulado holding `local`, which also has a wrong standalone answer copy.
-    fn open_exam_holding(&self, local: &str) {
-        let id = self.id(local);
-        self.db
-            .transaction(|tx| {
-                tx.execute(
-                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at)
-                     VALUES ('open', ?1, ?2, ?3)",
-                    params![SourceKind::Collection, FeedbackMode::Exam, T1],
-                )?;
-                tx.execute(
-                    "INSERT INTO responses (attempt_id, position, question_id, snapshot)
-                     VALUES ('open', 0, ?1, '{}')",
-                    params![id],
-                )?;
-                Ok(())
-            })
-            .unwrap();
-    }
-
     fn collection(&self, id: &str, locals: &[&str]) {
         let ids: Vec<_> = locals.iter().map(|l| self.id(l)).collect();
         self.db
@@ -275,16 +254,6 @@ fn flagged_reads_the_question_flag() {
     world.flag("q1");
 
     assert_eq!(world.matching(&statuses(&[Flagged])), 1);
-}
-
-#[test]
-fn a_wrong_answer_to_a_question_in_an_open_exam_is_not_wrong_yet() {
-    let world = simple(&["q1", "q2"]);
-    world.answer("q1", "wrong", T1);
-    world.answer("q2", "wrong", T1);
-    world.open_exam_holding("q1");
-
-    assert_eq!(world.matching(&statuses(&[Wrong])), 1);
 }
 
 #[test]

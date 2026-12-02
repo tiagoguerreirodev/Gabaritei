@@ -1,6 +1,5 @@
 use super::csv::cell;
 use super::*;
-use crate::attempts::{FeedbackMode, SourceKind};
 use crate::bank::catalog::CollectionKind;
 use crate::bank::question::tests::multiple;
 use crate::bank::{TopicPath, import_questions};
@@ -131,29 +130,6 @@ impl Fixture {
         for (local, choice, at) in answers {
             self.answer(local, choice, at);
         }
-    }
-
-    /// An unfinished attempt holding the given questions, for the home summary's open-attempt
-    /// counts.
-    fn open_attempt(&self, id: &str, locals: &[&str]) {
-        let questions: Vec<_> = locals.iter().map(|local| self.id(local)).collect();
-        self.db
-            .transaction(|tx| {
-                tx.execute(
-                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at)
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![id, SourceKind::Collection, FeedbackMode::Study, T0],
-                )?;
-                for (position, question_id) in questions.iter().enumerate() {
-                    tx.execute(
-                        "INSERT INTO responses (attempt_id, position, question_id, snapshot)
-                         VALUES (?1, ?2, ?3, '{}')",
-                        params![id, position as i64, question_id],
-                    )?;
-                }
-                Ok(())
-            })
-            .unwrap();
     }
 
     fn query(&self, query: &PerformanceQuery) -> Performance {
@@ -708,59 +684,11 @@ fn absurd_time_zone_offsets_are_clamped() {
     assert_eq!(week(-12 * 60), "2026-10-26");
 }
 
-#[test]
-fn home_counts_as_held_only_the_due_reviews_that_sit_in_an_open_attempt() {
-    let f = fixture(&[("q1", &[D]), ("q2", &[D]), ("q3", &[D]), ("q4", &[D])]);
-    // q1: open attempt. q2: only answered. q3: nothing. q4: open attempt, not due.
-    f.open_attempt("open", &["q1", "q4"]);
-    f.answer("q2", "o0", "2026-11-02T10:00:00.000Z");
-    f.db.transaction(|tx| {
-        for (local, due) in [
-            ("q1", "2026-11-10T00:00:00.000Z"),
-            ("q2", "2026-11-10T00:00:00.000Z"),
-            ("q3", "2026-11-10T00:00:00.000Z"),
-            ("q4", "2026-12-10T00:00:00.000Z"),
-        ] {
-            tx.execute(
-                "INSERT INTO review_state (question_id, due_at, state) VALUES (?1, ?2, '{}')",
-                params![f.id(local), due],
-            )?;
-        }
-        Ok(())
-    })
-    .unwrap();
-
-    let home = f.db.with(|c| home(c, "2026-11-20T00:00:00.000Z")).unwrap();
-
-    assert_eq!(home.due_reviews, 3, "q1, q2 and q3 are due; q4 is not");
-    assert_eq!(
-        home.due_in_open_attempt, 1,
-        "only q1 is due and held by an open attempt"
-    );
-}
-
 fn home_with_bank_activity() -> HomeSummary {
     let f = fixture(&[("q1", &[D]), ("q2", &[P])]);
     f.collection("c1", None, None, &["q1", "q2"]);
     f.answers("2026-11-02T10:00:00.000Z", &[("q1", "o0")]);
     f.db.transaction(|tx| {
-        tx.execute(
-            "INSERT INTO attempts (id, source_kind, source_ref, feedback_mode, started_at)
-             VALUES ('open', ?1, 'c1', ?2, '2026-11-05T09:00:00.000Z')",
-            params![SourceKind::Collection, FeedbackMode::Exam],
-        )?;
-        for (i, local) in ["q1", "q2"].iter().enumerate() {
-            tx.execute(
-                "INSERT INTO responses (attempt_id, position, question_id, snapshot, choice)
-                 VALUES ('open', ?1, ?2, '{}', ?3)",
-                params![i as i64, f.id(local), (i == 0).then_some("x")],
-            )?;
-        }
-        tx.execute(
-            "INSERT INTO review_state (question_id, due_at, state) VALUES
-               (?1, '2026-11-10T00:00:00.000Z', '{}'), (?2, '2026-12-10T00:00:00.000Z', '{}')",
-            params![f.id("q1"), f.id("q2")],
-        )?;
         tx.execute(
             "INSERT INTO drafts (id, created_at, status, request, package) VALUES
                ('d1', ?1, ?2, '{}', '{}'), ('d2', ?1, ?3, '{}', '{}')",
@@ -769,7 +697,7 @@ fn home_with_bank_activity() -> HomeSummary {
         Ok(())
     })
     .unwrap();
-    f.db.with(|c| home(c, "2026-11-20T00:00:00.000Z")).unwrap()
+    f.db.with(|c| home(c)).unwrap()
 }
 
 #[test]
@@ -794,29 +722,11 @@ fn home_suggests_the_weakest_evaluated_topic() {
 #[test]
 fn home_has_no_weakest_topic_before_any_answer() {
     let f = fixture(&[("q1", &[D])]);
-    let home = f.db.with(|c| home(c, T0)).unwrap();
+    let home = f.db.with(|c| home(c)).unwrap();
     assert_eq!(home.weakest_topic, None);
-}
-
-#[test]
-fn home_summarizes_due_reviews() {
-    let home = home_with_bank_activity();
-    assert_eq!((home.due_reviews, home.due_in_open_attempt), (1, 1));
 }
 
 #[test]
 fn home_counts_drafts_waiting_for_review() {
     assert_eq!(home_with_bank_activity().drafts_waiting, 1);
-}
-
-#[test]
-fn home_reports_active_attempts() {
-    let home = home_with_bank_activity();
-    assert_eq!(home.active_attempts.len(), 1);
-    let open = &home.active_attempts[0];
-    assert_eq!(
-        (open.id.as_str(), open.answered, open.total),
-        ("open", 1, 2)
-    );
-    assert_eq!(open.title, "c1", "falls back to the collection's title");
 }

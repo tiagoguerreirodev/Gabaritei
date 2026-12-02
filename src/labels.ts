@@ -1,8 +1,7 @@
 import type { Agent } from "./bindings/Agent";
 import type { Effort } from "./bindings/Effort";
-import type { FeedbackMode } from "./bindings/FeedbackMode";
 import type { Outcome } from "./bindings/Outcome";
-import type { ResponseView } from "./bindings/ResponseView";
+import type { QuestionType } from "./bindings/QuestionType";
 import type { Role } from "./bindings/Role";
 import type { StudyStatus } from "./bindings/StudyStatus";
 
@@ -39,14 +38,7 @@ export const roleOrder: { role: Role; key: "generate" | "blindCheck" | "recheck"
   { role: "explain", key: "explain" },
 ];
 
-export const feedbackModes: FeedbackMode[] = ["study", "exam"];
-
-export const modeLabel: Record<FeedbackMode, string> = {
-  study: "Estudo",
-  exam: "Simulado",
-};
-
-export const questionTypeLabel: Record<ResponseView["type"], string> = {
+export const questionTypeLabel: Record<QuestionType, string> = {
   multiple: "Múltipla escolha",
   boolean: "Certo/Errado",
 };

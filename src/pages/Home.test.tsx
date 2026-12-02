@@ -23,9 +23,6 @@ const summary: HomeSummary = {
     stats: stats(1, 4, 0, 12),
     trend: [],
   },
-  activeAttempts: [],
-  dueReviews: 0,
-  dueInOpenAttempt: 0,
   draftsWaiting: 2,
   firstSteps: [],
 };

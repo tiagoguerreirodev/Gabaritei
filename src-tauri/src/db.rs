@@ -27,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_tags_on_collections_and_image_alt.sql"),
     include_str!("../migrations/0003_filter_attempts.sql"),
     include_str!("../migrations/0004_standalone_answers.sql"),
+    include_str!("../migrations/0005_drop_attempts.sql"),
 ];
 
 /// Schema version this build of the app expects.
@@ -96,6 +97,14 @@ fn configure(conn: &Connection) -> AppResult<()> {
     let _mode: String =
         conn.pragma_update_and_check(None, "journal_mode", "wal", |row| row.get(0))?;
     Ok(())
+}
+
+/// Builds a database file as an older build left it: only the first `version` migrations ran.
+#[cfg(test)]
+pub(crate) fn create_at_version(path: &Path, version: usize) -> AppResult<()> {
+    let mut conn = Connection::open(path)?;
+    configure(&conn)?;
+    migrate(&mut conn, &MIGRATIONS[..version])
 }
 
 /// Applies connection settings and migrations when opening or replacing the database.
@@ -227,15 +236,12 @@ mod tests {
 
     const TABLES: &[&str] = &[
         "answers",
-        "attempts",
         "collection_items",
         "collections",
         "drafts",
         "key_changes",
         "question_topics",
         "questions",
-        "responses",
-        "review_state",
         "settings",
         "topics",
     ];
@@ -502,9 +508,9 @@ mod tests {
         )
         .unwrap();
 
-        migrate(&mut conn, MIGRATIONS).unwrap();
+        migrate(&mut conn, &MIGRATIONS[..3]).unwrap();
 
-        assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION);
+        assert_eq!(user_version(&conn).unwrap(), 3);
         let responses: i64 = conn
             .query_row("SELECT COUNT(*) FROM responses", [], |r| r.get(0))
             .unwrap();
@@ -552,7 +558,7 @@ mod tests {
         )
         .unwrap();
 
-        migrate(&mut conn, MIGRATIONS).unwrap();
+        migrate(&mut conn, &MIGRATIONS[..4]).unwrap();
 
         let answers: Vec<(String, String, String)> = conn
             .prepare("SELECT question_id, choice, answered_at FROM answers ORDER BY answered_at")
@@ -587,6 +593,37 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(flagged, ["q2", "q4"]);
+    }
+
+    #[test]
+    fn restore_of_a_version_3_database_keeps_answers() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure(&conn).unwrap();
+        migrate(&mut conn, &MIGRATIONS[..3]).unwrap();
+        insert_question(&conn, "q1").unwrap();
+        insert_question(&conn, "q2").unwrap();
+        conn.execute_batch(
+            "INSERT INTO attempts (id, source_kind, feedback_mode, started_at, finished_at)
+             VALUES ('a1', 'topic', 'exam', '2026-11-01T00:00:00Z', '2026-11-01T01:00:00Z');
+             INSERT INTO responses (attempt_id, position, question_id, snapshot, choice, answered_at)
+             VALUES ('a1', 0, 'q1', '{}', 'A', '2026-11-01T00:10:00Z'),
+                    ('a1', 1, 'q2', '{}', NULL, NULL);",
+        )
+        .unwrap();
+
+        migrate(&mut conn, MIGRATIONS).unwrap();
+
+        let answers: i64 = conn
+            .query_row("SELECT COUNT(*) FROM answers", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(answers, 1);
+        assert_eq!(
+            tables(&conn),
+            TABLES
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]

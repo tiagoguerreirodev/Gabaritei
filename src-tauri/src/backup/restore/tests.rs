@@ -238,14 +238,14 @@ fn a_backup_with_a_bad_database_or_missing_files_is_rejected() {
 fn a_database_with_another_schema_is_rejected_before_anything_changes() {
     for sql in [
         "DROP TABLE settings",
-        "CREATE TRIGGER evil AFTER INSERT ON responses BEGIN DELETE FROM settings; END",
+        "CREATE TRIGGER evil AFTER INSERT ON answers BEGIN DELETE FROM settings; END",
         "CREATE VIEW sneaky AS SELECT 1",
         // A name that a `LIKE 'sqlite_%'` filter would have taken for an internal one.
-        "CREATE TRIGGER sqliteXevil AFTER INSERT ON responses BEGIN DELETE FROM settings; END",
+        "CREATE TRIGGER sqliteXevil AFTER INSERT ON answers BEGIN DELETE FROM settings; END",
         "CREATE TABLE sqliteXextra (x TEXT) STRICT",
         "CREATE TABLE extra (x TEXT) STRICT",
         // A row whose `type` says index but whose SQL is a trigger, as a hand-built file could.
-        "PRAGMA writable_schema = ON; INSERT INTO sqlite_schema VALUES ('index', 'sqlite_evil', 'responses', 0, 'CREATE TRIGGER sqlite_evil AFTER INSERT ON responses BEGIN DELETE FROM settings; END')",
+        "PRAGMA writable_schema = ON; INSERT INTO sqlite_schema VALUES ('index', 'sqlite_evil', 'answers', 0, 'CREATE TRIGGER sqlite_evil AFTER INSERT ON answers BEGIN DELETE FROM settings; END')",
     ] {
         let f = fixture();
         add_question(&f.db, "q-1");
@@ -482,24 +482,54 @@ fn restoring_keeps_this_computers_own_settings() {
 }
 
 #[test]
-fn restoring_rebuilds_reviews_from_the_restored_answers() {
+fn restoring_a_v3_backup_migrates_it() {
     let f = fixture();
-    add_question(&f.db, "q-1");
-    // A review the answers don't justify, as an older build could have left in a backup.
+    let info = backup(&f, "2026-11-19T10:00:00.000Z");
+    replace_with_v3_database(&f, &info, "q-old");
+    add_question(&f.db, "q-new");
+
+    restore_fixture(&f, &info.name, "2026-11-19T11:00:00.000Z").unwrap();
+
+    assert_eq!(question_ids(&f.db), ["q-old"]);
     f.db.with(|conn| {
-        conn.execute(
-            "INSERT INTO review_state (question_id, due_at, state)
-             VALUES ('q-1', '2026-11-20T00:00:00Z', '{}')",
+        assert_eq!(crate::db::user_version(conn)?, crate::db::SCHEMA_VERSION);
+        let attempt_tables: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE name IN ('attempts', 'responses', 'review_state')",
             [],
+            |row| row.get(0),
         )?;
+        assert_eq!(attempt_tables, 0);
         Ok(())
     })
     .unwrap();
-    let info = backup(&f, "2026-11-19T10:00:00.000Z");
-    restore_fixture(&f, &info.name, "2026-11-19T11:00:00.000Z").unwrap();
-    let reviews: i64 = f
-        .db
-        .with(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM review_state", [], |r| r.get(0))?))
+}
+
+/// Swaps the backup's database for one at schema version 3 holding one question, and fixes
+/// the manifest to match.
+fn replace_with_v3_database(f: &Fixture, info: &BackupInfo, question: &str) {
+    let dir = default_folder(&f.paths).join(&info.name);
+    let database = dir.join(snapshot::DATABASE_FILE);
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{suffix}", database.display()));
+    }
+    crate::db::create_at_version(&database, 3).unwrap();
+    Connection::open(&database)
+        .unwrap()
+        .execute(
+            "INSERT INTO questions (id, type, stem, options, answer_id, created_at, updated_at)
+             VALUES (?1, 'boolean', 'Enunciado', '[{\"id\":\"c\",\"text\":\"Certo\"}]',
+                     'c', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')",
+            [question],
+        )
         .unwrap();
-    assert_eq!(reviews, 0);
+    let mut manifest = snapshot::read_manifest(&dir).unwrap();
+    let (sha256, size) = snapshot::hash_file(&database).unwrap();
+    manifest.schema_version = 3;
+    manifest.files[0].sha256 = sha256;
+    manifest.files[0].size = size;
+    fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
 }

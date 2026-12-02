@@ -24,15 +24,6 @@ pub fn start(
             Some(SourceRef::Collection(collection_id.clone())),
             collection_questions(conn, collection_id)?,
         ),
-        SessionSource::Filter {
-            filter,
-            order,
-            page,
-        } => (
-            SourceKind::Filter,
-            Some(SourceRef::Filter(filter.clone())),
-            crate::selection::pick(conn, filter, *order, *page, now)?,
-        ),
     };
     if questions.is_empty() {
         return Err(AppError::Invalid(

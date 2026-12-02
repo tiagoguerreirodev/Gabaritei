@@ -113,7 +113,7 @@ pub fn selection_summary(
     db: State<'_, Database>,
     filter: crate::selection::QuestionFilter,
 ) -> AppResult<crate::selection::SelectionSummary> {
-    db.with(|conn| crate::selection::summary(conn, &filter, &crate::clock::now()))
+    db.with(|conn| crate::selection::summary(conn, &filter))
 }
 
 /// Creates a topic ahead of time and returns it with the spelling it was stored under.
@@ -1107,28 +1107,6 @@ mod tests {
             } }),
         )
         .expect("session starts")
-    }
-
-    #[test]
-    fn filter_attempt_ipc_preserves_scalar_ids() {
-        let db = solving_db();
-        let topic_id: crate::ids::TopicId = db
-            .with(|conn| Ok(conn.query_row("SELECT id FROM topics", [], |r| r.get(0))?))
-            .unwrap();
-        let app = MockApp::new(db);
-        let view = app
-            .call(
-                "session_start",
-                json!({ "request": {
-                    "source": { "kind": "filter", "filter": { "topicIds": [topic_id] }, "order": "unseenFirst", "page": { "page": 1, "perPage": 5, "seed": 1 } },
-                    "feedbackMode": "study"
-                } }),
-            )
-            .expect("filter session starts");
-        let source_ref: Value = serde_json::from_str(view["sourceRef"].as_str().unwrap()).unwrap();
-        assert_eq!(source_ref["topicIds"], json!([topic_id]));
-        assert!(view["id"].is_string());
-        assert!(view["questions"][0]["questionId"].is_string());
     }
 
     /// The question's answer, explanation and references are absent from the JSON.

@@ -41,9 +41,9 @@ const answered = (
 });
 
 /** Records the commands sent; `answer_question` replies with the reveal for the choice. */
-function backend(explanation = "Porque sim.") {
+function backend(explanation = "Porque sim.", explainGate: Promise<void> = Promise.resolve()) {
   const calls: { command: string; args: unknown }[] = [];
-  mockIPC((command, args) => {
+  mockIPC(async (command, args) => {
     calls.push({ command, args });
     if (command === "answer_question") {
       const { questionId, choice } = args as { questionId: string; choice: string };
@@ -70,6 +70,7 @@ function backend(explanation = "Porque sim.") {
       return { ...base, reveal: { ...base.reveal, answerId: "a", outcome: "correct" } };
     }
     if (command === "explain_ask") {
+      await explainGate;
       const base = answered("q1", "a", explanation);
       return { ...base, reveal: { ...base.reveal, explanation: "Explicação nova.", refs: ["CF"] } };
     }
@@ -282,6 +283,25 @@ describe("QuestionCard", () => {
     expect(calls.at(-1)).toEqual({ command: "explain_ask", args: { answerId: "answer-1" } });
     expect(await screen.findByText("Explicação nova.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Explicar" })).not.toBeInTheDocument();
+  });
+
+  it("an explanation arriving after Anular keeps the card annulled", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    backend("", gate);
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+    await user.click(await screen.findByRole("button", { name: "Explicar" }));
+
+    await user.click(screen.getByRole("button", { name: "Anular" }));
+    expect(await screen.findByRole("button", { name: "Restaurar" })).toBeInTheDocument();
+    release();
+
+    expect(await screen.findByText("Explicação nova.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restaurar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Anular" })).not.toBeInTheDocument();
   });
 
   it("Explicar is not offered when the explanation exists", async () => {

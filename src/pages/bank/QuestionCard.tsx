@@ -75,11 +75,13 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
     }
   };
 
-  const explain = async (current: AnswerResult) => {
+  const explain = async (answerId: string) => {
     setExplaining(true);
     try {
-      const explained = await api.explainAsk(current.id);
-      setState({ answered: mergeExplanation(current, explained) });
+      const explained = await api.explainAsk(answerId);
+      // The request can take minutes: merge into the card as it is now, not as it was at the click.
+      const latest = result();
+      if (latest) setState({ answered: mergeExplanation(latest, explained) });
     } catch (error) {
       showError(error);
     } finally {
@@ -231,7 +233,7 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
                   type="button"
                   class="btn"
                   disabled={explaining()}
-                  onClick={() => void explain(current())}
+                  onClick={() => void explain(current().id)}
                 >
                   {explaining() ? "Escrevendo a explicação…" : "Explicar"}
                 </button>

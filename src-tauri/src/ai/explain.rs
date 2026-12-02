@@ -14,11 +14,11 @@ use super::roles::Role;
 use super::runner::CancelToken;
 use super::secrets::Secrets;
 use super::settings::ResolvedClis;
-use crate::attempts::{self, AttemptView};
+use crate::answers::{self, AnswerResult};
 use crate::bank::question::{MAX_EXPLANATION, MAX_REFS, Question};
 use crate::db::Database;
 use crate::error::AppResult;
-use crate::ids::AttemptId;
+use crate::ids::AnswerId;
 
 /// The explainer's structured answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -30,17 +30,16 @@ pub struct ExplainAnswer {
     pub refs: Vec<String>,
 }
 
-/// Writes the explanation for the revealed question at `position` and returns the attempt as the
-/// frontend may see it. Blocking. Refused if the question isn't revealed or already has one.
+/// Writes the explanation for the revealed question behind `answer_id` and returns the answer as
+/// the frontend may see it. Blocking. Refused if the question isn't revealed or already has one.
 pub fn ask_explain(
     db: &Database,
     secrets: &Secrets,
     clis: &ResolvedClis,
-    attempt_id: &AttemptId,
-    position: u32,
+    answer_id: &AnswerId,
     cancel: &CancelToken,
     now: impl FnOnce() -> String,
-) -> AppResult<AttemptView> {
+) -> AppResult<AnswerResult> {
     let RevealedAnswer::<ExplainAnswer> {
         question, answer, ..
     } = ask_about_revealed(
@@ -48,8 +47,7 @@ pub fn ask_explain(
         secrets,
         clis,
         RevealedTask {
-            attempt_id,
-            position,
+            answer_id,
             role: Role::Explain,
             instructions: prompts::explain_instructions(),
             prompt: |question: &Question| {
@@ -101,7 +99,7 @@ pub fn ask_explain(
         if changed == 0 {
             return Err(invalid("Esta questão já tem explicação."));
         }
-        attempts::load(tx, attempt_id)
+        answers::revealed(tx, answer_id)
     })
 }
 

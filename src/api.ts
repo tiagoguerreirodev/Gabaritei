@@ -15,6 +15,7 @@ import type { Appearance } from "./bindings/Appearance";
 import type { AnswerResult } from "./bindings/AnswerResult";
 import type { BackupInfo } from "./bindings/BackupInfo";
 import type { BackupStatus } from "./bindings/BackupStatus";
+import type { RecheckView } from "./bindings/RecheckView";
 import type { RelocateOutcome } from "./bindings/RelocateOutcome";
 import type { CliStatus } from "./bindings/CliStatus";
 import type { CollectionDetail } from "./bindings/CollectionDetail";
@@ -112,6 +113,14 @@ export const api = {
   annulAnswer: (answerId: string) => call<AnswerResult>("annul_answer", { answerId }),
   /** Restores the question behind an answer to every score. */
   unannulAnswer: (answerId: string) => call<AnswerResult>("unannul_answer", { answerId }),
+  /** Asks the AI whether the key of an answered question is right. Waits for the AI. */
+  recheckAsk: (answerId: string) => call<RecheckView>("recheck_ask", { answerId }),
+  /** Applies the key the AI proposed, after the user confirmed. */
+  recheckApply: (answerId: string) => call<AnswerResult>("recheck_apply", { answerId }),
+  /** Drops the AI's proposal and keeps the current key. */
+  recheckDismiss: (answerId: string) => call<void>("recheck_dismiss", { answerId }),
+  /** Writes the missing explanation of an answered question with the AI. Waits for the AI. */
+  explainAsk: (answerId: string) => call<AnswerResult>("explain_ask", { answerId }),
   /** Sets or clears a question's flag. */
   setQuestionFlag: (questionId: string, flagged: boolean) =>
     call<void>("set_question_flag", { questionId, flagged }),

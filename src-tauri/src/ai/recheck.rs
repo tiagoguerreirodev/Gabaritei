@@ -1,7 +1,7 @@
 //! Re-check on demand (spec §2 decision 14, §3.3): after a question is revealed, the user can
 //! ask the `recheck` role whether the key is right. If it says the key is wrong, the user
 //! confirms and the key is changed, with an audit row; scores read the current key, so past
-//! attempts are re-scored.
+//! answers are re-scored.
 
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -17,11 +17,11 @@ use super::roles::{Role, RoleConfig};
 use super::runner::CancelToken;
 use super::secrets::Secrets;
 use super::settings::ResolvedClis;
-use crate::attempts;
+use crate::answers::{self, AnswerResult};
 use crate::bank::question::Question;
 use crate::db::Database;
 use crate::error::AppResult;
-use crate::ids::AttemptId;
+use crate::ids::AnswerId;
 use crate::learning;
 
 const MAX_REASONING: usize = 20_000;
@@ -102,14 +102,13 @@ impl From<&Proposal> for RecheckView {
     }
 }
 
-/// Asks the re-check role about the revealed question at `position`. Blocking.
+/// Asks the re-check role about the revealed question behind `answer_id`. Blocking.
 pub fn ask_recheck(
     db: &Database,
     secrets: &Secrets,
     clis: &ResolvedClis,
     jobs: &OnDemand,
-    attempt_id: &AttemptId,
-    position: u32,
+    answer_id: &AnswerId,
     cancel: &CancelToken,
 ) -> AppResult<RecheckView> {
     let RevealedAnswer::<RecheckAnswer> {
@@ -121,8 +120,7 @@ pub fn ask_recheck(
         secrets,
         clis,
         RevealedTask {
-            attempt_id,
-            position,
+            answer_id,
             role: Role::Recheck,
             instructions: prompts::recheck_instructions(),
             prompt: |question: &Question| Ok(prompts::recheck_prompt(question)),
@@ -156,22 +154,21 @@ pub fn ask_recheck(
         RecheckVerdict::Ambiguous => Proposal::Ambiguous(details),
     };
     let view = RecheckView::from(&proposal);
-    jobs.keep(question.id, proposal);
+    jobs.keep(answer_id.clone(), proposal);
     Ok(view)
 }
 
-/// Applies the proposal the AI made for the revealed question: changes the key and records it.
+/// Applies the proposal the AI made for the revealed answer: changes the key and records it.
 /// Call inside a transaction.
 pub fn apply(
     conn: &Connection,
     jobs: &OnDemand,
-    attempt_id: &AttemptId,
-    position: u32,
+    answer_id: &AnswerId,
     now: &str,
-) -> AppResult<attempts::AttemptView> {
-    let question_id = attempts::revealed_question(conn, attempt_id, position)?;
+) -> AppResult<AnswerResult> {
+    let question_id = answers::revealed(conn, answer_id)?.question_id;
     let proposal = jobs
-        .take(&question_id)
+        .take(answer_id)
         .ok_or_else(|| invalid("Não há uma revisão esperando confirmação. Peça de novo."))?;
     let Proposal::Wrong {
         corrected_key: new_key,
@@ -211,18 +208,13 @@ pub fn apply(
     )?;
     // Reviews are derived from the current key, so they follow the change.
     learning::refresh_question(conn, &question_id)?;
-    attempts::load(conn, attempt_id)
+    answers::revealed(conn, answer_id)
 }
 
-/// Drops the proposal for a question without applying it.
-pub fn dismiss(
-    conn: &Connection,
-    jobs: &OnDemand,
-    attempt_id: &AttemptId,
-    position: u32,
-) -> AppResult<()> {
-    let question_id = attempts::revealed_question(conn, attempt_id, position)?;
-    jobs.take(&question_id);
+/// Drops the proposal for an answer without applying it.
+pub fn dismiss(conn: &Connection, jobs: &OnDemand, answer_id: &AnswerId) -> AppResult<()> {
+    answers::revealed(conn, answer_id)?;
+    jobs.take(answer_id);
     Ok(())
 }
 

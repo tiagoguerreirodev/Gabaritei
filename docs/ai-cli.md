@@ -243,6 +243,12 @@ version check alone can't tell them apart; use a command only Pi has (`pi auth -
 
 Other facts worth keeping:
 
+- **Pi extensions (#97).** `src-tauri/src/ai/pi_extensions.rs` pins `npm:pi-web-search@1.7.0` and
+  `npm:@nqbao/pi-json-schema@0.1.1`. `missing` reads `pi list` and looks for each exact spec line
+  (another version counts as missing); `install` runs `pi install <spec>` for each missing one.
+  Both run with `PI_CODING_AGENT_DIR` set. Settings › Agentes shows *Instalar extensões* only when
+  one is missing, and a Pi run is refused until they are installed.
+
 - Use `--no-session` so runs write nothing to the agent dir, `--no-context-files` so the temp
   folder's `AGENTS.md`/`CLAUDE.md` can't leak in, and `--offline` to skip startup network work.
 - **Finding Pi (#95).** The version can't tell Pi from the Debian `pi` (the real Pi 1.6.1 and Debian's

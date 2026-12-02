@@ -29,7 +29,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
    - Agents get **read-only** tools only: no file edits and no shell, except Codex's own shell inside its read-only sandbox, which it needs to read attachments (owner-approved).
    - The **blind check never receives the answer key or explanation.**
 3. **Study data never goes into git.** No databases, exports, backups or real question banks in the repo. Tests build small synthetic fixtures in code.
-4. **History is never capped or deleted.** Every attempt is kept. Only *abandoning* an unfinished attempt deletes it.
+4. **History is never capped or deleted.** Every answer is kept forever.
 5. **No hard-coded personal values.** No usernames, home paths or repository names in app code. Paths come from settings or the OS app-data directory.
 6. **Stay in scope.** Anything in spec §6 "Explicitly out of scope" must not be added: GitHub sync, essays, timer, syllabus and so on. If something seems missing, open an issue instead of building it.
 7. **Spec changes need the owner.** If an issue conflicts with `docs/spec.md`, or a decision is missing, ask. Don't guess. After the owner approves a change, update the spec in the same PR.
@@ -44,13 +44,14 @@ If a task seems to need breaking any of these, stop and ask the owner.
 
 | Path | What |
 |---|---|
-| `src-tauri/` | Rust backend (Tauri 2). All business logic: database, scoring, metrics, learning, AI runner, backups. |
+| `src-tauri/` | Rust backend (Tauri 2). All business logic: database, scoring, metrics, AI runner, backups. |
 | `src-tauri/src/commands.rs` | Tauri commands (thin wrappers). Register each one in `register()` in `lib.rs`. |
 | `src-tauri/src/error.rs` | `AppError`: every command returns `AppResult<T>`; the frontend receives `{ message }` in pt-BR. |
-| `src-tauri/src/attempts/` | Session creation and shuffling, attempt views, response updates, active attempts, paged history of finished attempts, and scoring. |
+| `src-tauri/src/answers/` | Standalone answers: recording an answer and its reveal, flags, and scoring. |
 | `src-tauri/src/metrics.rs`, `metrics/csv.rs` | Performance, home summaries and topic accuracy. CSV formatting and file export live in `csv.rs`. |
-| `src-tauri/src/selection.rs` | Banco's combined question filter: counts with facets (numbers only), allowed orders, and the question pick for a filter session. |
+| `src-tauri/src/selection.rs` | Banco's combined question filter: counts with facets (numbers only). |
 | `src-tauri/src/ordering.rs` | Portuguese text folding and ordering of optional values. Collection filter options are shared in `bank/tags.rs`. |
+| `src-tauri/src/ai/pi_extensions.rs` | The pinned Pi extensions: which are missing, installing them into the app's Pi folder, and refusing a run while one is missing. |
 | `src-tauri/src/ai/remnote_probe.rs` | Tests the configured RemNote server and reads its list of tools. |
 | `src-tauri/src/backup.rs`, `backup/` | Backup DTOs and service, with modules for names, computer ownership, folders, probes, old-folder offers, rotation, restore, relocation, snapshots and data files. |
 | `src-tauri/src/ai/runner/` | Local CLI process isolation, cancellation and streaming, plus per-run file staging and private CLI configuration. |
@@ -69,16 +70,14 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src/styles/ds/` | Design-system component families (base, button, card, badge, field, tabs, meter, modal, toast, nav, bubble, option, sheet, explanation, rail, form, review, choice, bank, history, shell, state, list, stat, table, chart, today, steps, recap, shortcuts, settings), one file each, copied from `docs/design-system/components/bundle.css`. Screen-only styles stay in the other files in `src/styles/`. |
 | `src/bindings/` | TypeScript types **generated** from Rust by `cargo test` (ts-rs). Committed; never edit by hand. |
 | `src/routes.ts`, `src/pages/` | Route table (pt-BR labels, menu placement) and one component per page. |
-| `src/pages/History.tsx` | Histórico: open attempts, finished attempts with derived scores, *Abrir* and *Refazer*. |
 | `src/pages/generate/` | Generation form fields for the topic, roles, quantity and sources. |
-| `src/pages/bank/` | Banco: filter panels, caderno picker, result panel, URL state (`filterUrl.ts`) and presets. |
+| `src/pages/bank/` | Banco: filter bar menus (topics, status, collection), active filters, result panel, URL state (`filterUrl.ts`) and presets. |
 | `src/pages/review/` | Package verdict counts, question preview lines and import or discard actions. |
 | `src/pages/settings/` | Settings sections, including backup controls and the backup relocation notice. |
-| `src/pages/solve/` | Attempt presentation, including the question card, navigator, score recap, keyboard shortcuts and confirmation dialogs. |
 | `src/components/` | Shared UI: `Modal` and `ConfirmModal`, toasts (`showToast`, `showError`; `Toaster` lives in the layout), `ResourceView` for loading and retry states, `InlineError` for alerts, and `errorMessage()` for anything thrown. |
 | `docs/` | Spec, legacy analysis, and notes such as `docs/ai-cli.md` (verified CLI flags). |
 
-Rust modules (spec §5): `db`, `bank`, `attempts`, `metrics`, `learning`, `ai` (runner, `claude`, `codex`, prompts, roles, jobs, plus one submodule per task: generate, blind check, explain, recheck, review), `backup`, `migrate`, `clock`.
+Rust modules (spec §5): `db`, `bank`, `answers`, `metrics`, `ai` (runner, `claude`, `codex`, prompts, roles, jobs, plus one submodule per task: generate, blind check, explain, recheck, review), `backup`, `migrate`, `clock`.
 
 Frontend versions: **Solid 1.9** with `@solidjs/router` 0.15 (`HashRouter`). Don't upgrade to Solid 2 outside #26.
 
@@ -106,7 +105,7 @@ On Windows, `cargo test` needs `GABARITEI_TEST_MANIFEST=1` and `--lib` (the test
 ## Architecture rules
 
 - **Thin commands.** Tauri commands only decode input, call a domain function, and encode output. Domain functions are plain Rust you can test without Tauri.
-- **One home for scoring.** Outcome and scoring rules live in one place (`attempts`/`metrics`). Scores are **derived from current question state**, so answer-key corrections and annulments apply retroactively. Never store a frozen score.
+- **One home for scoring.** Outcome and scoring rules live in one place (`answers`/`metrics`). Scores are **derived from current question state**, so answer-key corrections and annulments apply retroactively. Never store a frozen score.
 - **Append-only migrations.** Never edit, reorder or delete a migration that has been merged. To change the schema, add the next numbered file in `src-tauri/migrations/`, append it to `MIGRATIONS` in `db.rs`, and test the upgrade from the previous version. Tables are `STRICT`; timestamps are RFC 3339 UTC text; booleans are `0`/`1`; JSON columns are checked with `json_valid()`.
 - **Typed frontend contract.** Types that cross the IPC boundary derive `ts_rs::TS` with `#[ts(export)]` (plus `#[serde(rename_all = "camelCase")]` for structs), and `cargo test` writes them to `src/bindings/`. Never call `invoke` outside `src/api.ts`. To add a command:
   1. write the domain function and test it;
@@ -256,10 +255,8 @@ The non-negotiable rules, the architecture rules and the tools (rustfmt, clippy,
 | Certo/Errado | true/false format | `boolean` question type |
 | múltipla escolha | 5-option format | `multiple` question type |
 | anular | annul a question (excluded from scores) | `annulled` |
-| tentativa | attempt / session | `attempt` |
-| modo Estudo / Simulado | reveal after each answer / at the end | `FeedbackMode::Study` / `FeedbackMode::Exam` |
-| caderno de erros | error notebook | `errors` |
-| revisões | spaced-repetition reviews | `reviews` |
+| resposta | answer: one chosen option for one question at one time | `answer` |
+| erradas (preset de erros) | Banco status and preset of wrong answers | `errors` |
 | aproveitamento | points ÷ evaluated questions | `achievement` |
 | acerto entre respondidas | correct ÷ answered | `accuracy` |
 

@@ -9,7 +9,7 @@ A personal desktop app for **one person (you) on two computers**. It:
 
 1. **Generates** exam questions with AI agents, using your own Claude Code and Codex subscriptions.
 2. **Checks** them blind with a second, stronger model before they enter your bank, without ever showing you the answers in advance.
-3. Lets you **solve** questions by collection, by topic, or from your errors and due reviews.
+3. Lets you **solve** them in Banco, one question at a time, and answers stand alone: there are no sessions.
 4. **Records performance**: every answer, kept forever, with a breakdown by area › matter › topic and a trend over time.
 
 All UI text is in Portuguese. There are no accounts and no server.
@@ -23,7 +23,7 @@ All UI text is in Portuguese. There are no accounts and no server.
 | 1 | AI access | Run the **locally installed, already-logged-in `claude` and `codex` CLIs** as subprocesses with schema-checked JSON output. The app stores **no AI credentials**. |
 | 2 | AI roles | Four roles: **Generate, Blind check, Re-check on demand, Explain on demand**. Each has its own **agent (Claude or Codex), model and reasoning effort**. Defaults live in Settings; Generate and Blind check can be overridden in the generation form. Intended use: a cheaper model generates, a smarter model checks. Model and effort choices come from the CLIs (Codex lists its models, efforts and Fast tier; Claude has no list, so its model is typed), and Fast Mode is a per-role option. |
 | 3 | Devices | Two computers, switching rarely. Data moves with a **manual export/import file**. No live sync. |
-| 4 | Users | Only you. No onboarding flow and no public distribution concerns. Início shows a first-use checklist that never blocks the page and disappears once complete: check the agents, generate the first package, review it, finish the first attempt. Each step is derived from the database, never from a stored flag; a generated package also counts as proof that the agents work (owner decision, 2026-11-26). The legacy import is not a step. |
+| 4 | Users | Only you. No onboarding flow and no public distribution concerns. Início shows a first-use checklist that never blocks the page and disappears once complete: check the agents, generate the first package, review it, answer the first question. Each step is derived from the database, never from a stored flag; a generated package also counts as proof that the agents work (owner decision, 2026-11-26). The legacy import is not a step. |
 | 5 | History migration | **Bank only.** Import questions, collections, topics and images once from this repo's `biblioteca/`. There is no attempt history to carry over. |
 | 6 | Question formats | **5-option multiple choice** and **Certo/Errado**. No essays. |
 | 7 | Taxonomy | One **topic tree** (area › matter › topic). **Contest** and **board** become optional tags, not the top-level grouping. Tags live on **collections**; a question's contests are those of the collections that contain it (decided 2026-11-19, because 389 legacy questions belong to both contests). |
@@ -32,13 +32,13 @@ All UI text is in Portuguese. There are no accounts and no server.
 | 10 | No spoilers | **No screen shows a question's answer before you've answered it.** That includes the package preview. |
 | 11 | Package review | Preview shows the **summary and blind-check verdicts**: count, topic, validation problems, and agrees/disputed per question. A question the blind check **flagged** (disputed, or with a validation problem) also shows its **stem and options**, so you can judge it; **never** its answer key, explanation or references. A question with no verdict problem and no validation problem shows no content; a flagged line (disputed, or with a validation problem) expands to its stem and options whatever its verdict. You approve or discard. |
 | 12 | Blind check | The checker sees **only stems and options**, never the key or explanation, and answers each question. **Disputes:** the generator gets the objection **once** to fix or defend the question. Anything still disputed is **flagged** in the preview. |
-| 13 | Feedback timing | **Chosen per attempt:** *Estudo* reveals the answer and explanation right after each answer. *Simulado* reveals everything at the end. |
+| 13 | No feedback modes | There is no *Estudo* or *Simulado*. Answering a question reveals its key and explanation at once (owner, 2026-12-01). |
 | 14 | Bad questions | While solving, after the answer is revealed: **Annul**, or **Ask AI to re-check**. Re-check shows the verdict, corrected key and sources; **you confirm, then it's applied** and past answers are re-scored. There's no manual text editing. |
 | 15 | Missing explanations | **On demand only.** An *Explicar* button on questions that have no explanation. |
-| 16 | Sessions | From a **collection**, by **topic** (N questions, unseen first), or from **errors and due reviews**. |
-| 17 | Kept study tools | **Eliminate options** and **flag questions**. **Error notebook** and **spaced repetition** (1/3/7/14/30/60 days). |
+| 16 | No sessions | There are no sessions or attempts. Questions are solved in Banco, one at a time, filtered by topic, collection and status; see [`docs/superpowers/specs/2026-12-01-banco-solving-design.md`](superpowers/specs/2026-12-01-banco-solving-design.md) (owner, 2026-12-01). |
+| 17 | Kept and dropped study tools | **Flag questions**: a flag belongs to the question, not to an attempt. **Eliminating options** is unsaved UI state while answering. **Spaced repetition** and the **error notebook as a tool** are dropped; *Erradas* is only a Banco status (owner, 2026-12-01). |
 | 18 | Dropped study tools | Timer, exam mode with a locked timer, essays and AI grading. |
-| 19 | Counting | Topic strength uses the **latest answer per question**: a blank in a newer attempt never hides an earlier answer, and a question counts as blank only if it was never answered. A **weekly accuracy trend** uses all answers. **Every attempt is kept forever**, with no 5-attempt cap. |
+| 19 | Counting | Topic strength uses the **latest answer per question**; a question counts as blank only if it was never answered. A **weekly accuracy trend** uses **every answer**. **Every answer is kept forever** (owner, 2026-12-01). |
 | 20 | Safety | **Daily automatic backup, 7 kept**, with a restore button. Plus the export/import file. |
 | 21 | Platforms | **Windows 11 x64** and **macOS Apple Silicon**. |
 | 22 | Repo | **This repository (Gabaritei).** Study data stays **out of git**: it lives in the app data folder, backups and exports. |
@@ -51,7 +51,7 @@ All UI text is in Portuguese. There are no accounts and no server.
 ## 3. Feature set
 
 ### 3.1 Bank and taxonomy
-- **Banco** is a filterable view of the bank, not a tree browser. Its filter combines four parts: topics (area › matter › topic), study status (*Nunca resolvidas*, *Erradas*, *Em branco*, *Revisão vencida*, *Sinalizadas*), a collection, and a past attempt (*Refazer*). Parts combine with AND and the values inside a part with OR; an empty filter means every question that is not annulled. A question under several checked topics counts once. Banco shows counts only (the total, how many are held by an open attempt, the count of each status and topic, and the number of pages), never stems, keys or explanations; it shows the total, not per-area or per-status breakdowns. Each status count ignores the status filter and each topic count ignores the topic filter, so the screen can show what a checkbox would add. The bar offers three statuses (*Nunca resolvidas*, *Erradas*, *Sinalizadas*); *Em branco* and *Revisão vencida* stay in the filter and are reached through presets such as *Revisões de hoje* (*Revisão vencida* + *Erradas*, order *Revisões primeiro*). *Sinalizadas* means flagged in the question's most recently started attempt; *Nunca resolvidas* means no response with a choice in any attempt.
+- **Banco** is a filterable view of the bank, not a tree browser. Its filter combines three parts: topics (area › matter › topic), study status (*Nunca resolvidas*, *Erradas*, *Sinalizadas*) and a collection. Parts combine with AND and the values inside a part with OR; an empty filter means every question that is not annulled. A question under several checked topics counts once. Banco shows counts only (the total, the count of each status and topic) until a question is opened, never keys or explanations; it shows the total, not per-area or per-status breakdowns. Each status count ignores the status filter and each topic count ignores the topic filter, so the screen can show what a checkbox would add. *Erradas* means the question's latest answer is wrong; *Sinalizadas* means the question is flagged; *Nunca resolvidas* means it has no answer. Solving in Banco is described in §3.3.
 - **Question fields:** `type` (`multiple` or `boolean`), stem, options (5 for multiple choice, Certo/Errado for boolean), answer key, explanation, references, topics (one or more paths), image (migrated only) with alt text, `annulled`, provenance (agent, model, date, blind-check verdict). Questions carry no contest or board of their own; see Collections below.
 - **Collections** are fixed question lists with optional contest and board tags: the 352 migrated *cadernos*, plus one collection per approved package.
 - **Collection cards** show the tags, the question count, how many of its questions have an answer, and the *aproveitamento* of the latest answer to each question (scored with the current keys; unanswered questions count as blank). Clicking a card opens Banco filtered by that collection.
@@ -88,40 +88,33 @@ All UI text is in Portuguese. There are no accounts and no server.
 - A draft stays until it is imported or discarded. While any draft waits, a banner on every page links to the review, and *Revisar pacote* appears in the sidebar with the number of drafts waiting. Opening the review or leaving the page does not remove either.
 
 ### 3.3 Solving (*Resolver*)
-- **Start a session from** a whole collection, or from a Banco filter (§3.1) with an order, a feedback mode (`O-F1`–`O-F3`) and a page: the matching questions, in the chosen order and without those held by an open attempt, are split into pages of 5, 10 or 20 (*Por página*, 20 by default), and the session holds the current page's questions. Page and page size live in the URL with the filters. A seed, also kept in the URL, fixes every random choice of the order (*Aleatória* and ties), so the pages of one seed never overlap. A page past the end is refused. The orders are *Nunca resolvidas primeiro* (never answered first, then least recently answered; ties at random) and *Aleatória*, always; *Revisões primeiro* (due reviews, most overdue first, then recent errors) when *Revisão vencida* is checked; and *Mais recentes primeiro* (most recent error first) when *Erradas* or *Em branco* is checked. An order the statuses don't allow is refused, never changed silently. Questions held by an unfinished attempt are left out, and a filter whose questions are all held is refused. The attempt stores its filter and is titled from it (*Refazer: …*, the topic names, the collection, or *Banco*, followed by the statuses).
-- **Feedback mode per attempt:**
-  - *Estudo*: choosing an option (click or letter key) only marks it; **Confirmar resposta** or `Enter` then locks it and reveals the key and explanation for that question. The mark is dropped when moving to another question.
-  - *Simulado*: everything is revealed on finish. A choice is saved as soon as it is made and can still be changed or cleared, so it needs no confirmation.
-- **Carried over from today:** shuffled questions and options, eliminating options, flags, the navigator, autosave, finish with a confirmation, abandon, one active attempt per collection (`N-D1`–`N-D10`, `O-D3`, `O-D4`).
-- **Keyboard:** `A`–`E` (or `C`/`E`) to choose (in Estudo, `Enter` confirms), `←`/`→` to move, `X` plus a letter to eliminate, `F` to flag.
-- **After a question is revealed:**
+- Solving happens in Banco, with no sessions, attempts or feedback modes (decisions 13 and 16; part 2 of the redesign, [`2026-12-01-banco-solving-design.md`](superpowers/specs/2026-12-01-banco-solving-design.md)). Each answer is a standalone record: question, chosen option and time. A question can be answered again; every answer is kept.
+- **Carried over:** eliminating options (unsaved UI state) and flags (per question).
+- **After a question is answered:**
+  - The key, explanation and references are revealed. They never reach the frontend before an answer to that question has been recorded (rule 1).
   - **Anular** removes it from all scores.
   - **Pedir revisão à IA** runs the Re-check role. It shows the verdict, the corrected key if any, and sources. Confirming applies the key change, logs it and re-scores past answers.
   - **Explicar** (only when the explanation is missing) runs the Explain role and saves the result to the question.
   - Re-check and Explain accept up to 50 sources per AI reply and 2,000 characters per source before trimming, using the bank's reference limits. Explain adds distinct new sources to the question's existing references and caps the stored total at 50.
+  - Annul, Re-check and Explain need at least one answer to the question.
 
 ### 3.4 Performance (*Desempenho*)
-- **Scoring:** correct, wrong, blank or annulled (§3.4 of the analysis, without essays or pending grades).
-- **Topic strength** uses the latest *answered* response per question, ranked by when it was answered, the same ordering as the error notebook (a later blank never hides an earlier answer; a never-answered question counts as blank). Coverage counts questions answered at least once. It reports achievement, accuracy and coverage by area › matter › topic. Weakest topics come first, with a small-sample warning.
-- **Trend:** weekly accuracy from all answers. Each topic also gets a mini trend: the same weekly accuracy over its latest 8 weeks with answers.
+- **Scoring:** correct, wrong or annulled, derived from the current question state. There is no blank outcome: a question is either answered or never answered.
+- **Topic strength** uses the latest answer per question; a never-answered question counts as blank. Coverage counts questions answered at least once. It reports achievement, accuracy and coverage by area › matter › topic. Weakest topics come first, with a small-sample warning.
+- **Trend:** weekly accuracy from every answer. Each topic also gets a mini trend: the same weekly accuracy over its latest 8 weeks with answers.
 - **Topic table:** area › matter › topic expands in place, weakest first or in alphabetical order, with an achievement bar per row, the topic's mini trend and a "Treinar" link that opens Banco filtered by the topic. Achievement leads the summary cards.
-- **Filters:** contest tag, board tag (both from the collections a question belongs to), feedback mode.
+- **Filters:** contest tag and board tag (both from the collections a question belongs to). There is no mode filter.
 - **Other views:** a home dashboard (with the first-use checklist from decision 4), and CSV export.
-- **All attempts are kept** (drops `U-E1`).
+- **All answers are kept** (drops `U-E1`).
 
-### 3.5 Learning (error notebook and reviews)
-- **Error notebook:** questions whose latest *answered* response is wrong (a later blank never hides an earlier wrong answer, the same blank rule as §3.4); Banco shows them through its *Erradas* status. Blanks are optional: when included, a question whose latest result is blank is listed too.
-- **Spaced repetition:** a full hit moves the interval along 1 → 3 → 7 → 14 → 30 → 60 days (the first hit is 1 day, as in the legacy app). A miss resets it to 1. A blank answer counts as a miss. Only finished attempts count, and annulled questions have no review.
-- **Derived state:** a review is recomputed from the question's answers against its current key, so key corrections and annulments apply to it, and it is rebuilt at startup.
-- **Practice sessions** are built from the Banco status filters *Erradas*, *Em branco* and *Revisão vencida* (§3.1, §3.3) as Banco filter sessions (one page of up to 20 questions). The *Due first* order takes due reviews first (most overdue first), then recent errors, without repeats. Questions that sit in an unfinished attempt are left out of a new session, so it never repeats a question already in progress. The "due now" count (Home) still includes them, with a note saying how many are in an open attempt.
-
-- **No page of its own:** Início and Desempenho (*Treinar*) open Banco with the filter already set (*Revisões de hoje* is the `Due` + `Wrong` status filter, due first). The old route `/erros-e-revisoes` redirects there. Attempts started before this change (`topic`, `errors`, `reviews`) keep opening with their titles.
+### 3.5 Errors
+- *Erradas* is a Banco status: the question's latest answer is wrong. There is no error notebook, spaced repetition or review queue (decision 17).
 
 ### 3.6 Data
 - **Storage:** SQLite in the OS app-data folder.
 - **Daily backup:** a folder with an online copy of the database, the images and a manifest of sha256 hashes, written to a temporary folder and renamed. Checked at start and every 5 minutes while the app is open (against the wall clock, so time asleep counts); made when the newest is over 24 hours old. Keeps 7, in a configurable folder (default `<app data>/backups`). Backups made by hand ("Fazer backup agora") are kept apart: the newest 7 of them, and they never count as the daily backup or push one out. Backup folder names end with a **computer tag** made at run time from the host name (`backup-20261119-210000-123-desktop-abc`), so the two computers can share one synced folder: each one rotates (7, 7 and 5) and cleans up only the backups carrying its own tag, never the other's or, on a computer that has a tag, the untagged ones made before tags existed (decided 2026-11-20). Only the part of the host name before the first dot is used, so a network domain doesn't change the tag; a computer whose host name gives nothing usable makes untagged backups and rotates the untagged ones as before. The tag has lowercase letters, digits and hyphens: accents become plain letters (`Máquina` → `maquina`), and a name over 24 characters is cut and ends with a short hash of the whole name, so two long names stay apart. Backups made before 2026-11-22 16:00 UTC (a day after the current derivation shipped, for computers that were slow to update) with the tag the first builds derived from this host name (the part before the first dot, ASCII only: `Máquina` → `m-quina`) are still this computer's own, so they rotate, count for the daily check and move with the rest; a later backup with that tag is not claimed. On macOS the host name is the stable `LocalHostName`, which does not follow the network. The list shows everything in the folder and marks the other computer's backups, which can be restored; whether a daily backup is due looks only at this computer's. After the folder changes it says how many of this computer's backups, safety ones included, stay behind in the old folder; nothing is moved or deleted unless the user asks to **copy** or **move** them to the new folder. The offer is remembered across restarts (a local setting, kept by restore and import) until the backups are copied or moved (if some failed, it stays so the rest can be tried again), the user dismisses it, the folder is changed again, or the old folder holds none of this computer's backups. The notice counts the old folder's backups from their folder names alone (no manifest is opened, so a sleeping drive or a network share isn't read on every visit to the page), and the read gives up after a few seconds (3 s per read) and treats the folder as unavailable, so a hung drive or share can't freeze the page or hold up backups for long; an old folder that can't be read (an unplugged drive, a share that is offline, a deleted folder) stays remembered and is shown as unavailable, with only the dismiss button. The current backup folder is bounded the same way (3 seconds to answer, 15 to read the manifests of the list and to check whether the daily backup is due): when it doesn't answer in time (or its drive is gone), the list says the folder is unavailable instead of "no backups", with a button to check again, and a manual backup, the daily backup, a restore or an import is refused with that message instead of waiting; whether the daily backup is due is read from the backup names alone, so a cloud-synced folder isn't downloaded for it. A newly chosen folder is checked for write access within the short deadline, before taking the backup lock. If the check times out, the current folder stays selected. Copying backups and reading or writing a backup after the folder has answered can take as long as the backup requires. Each backup is copied to a temporary folder, checked with the same verification as a restore, and renamed; an original is deleted (move only) once its copy is verified, and any failure leaves the original in place. The backup lock is taken per backup, so a scheduled backup can run between two of them (the Dados page blocks other actions meanwhile, and an AI job may be refused, with a message that names the copy, while a backup is being copied); if the folder changes meanwhile, the rest stay in the old folder. Moving asks for confirmation first. Another computer's backups in the old folder, and untagged ones on a computer that has a tag (they can't be told apart, as with rotation), are never copied or moved, and a new folder inside the old one is refused. A backup folder inside any backup or temporary build folder is refused too, because rotation could later delete it.
 - **Backup list:** if the backup folder answers and reading its manifests times out, the Dados page says the list is taking too long, offers to check again, and keeps the manual backup action available. Manual and daily backups can proceed while that read is still stuck.
-- **Restore:** validates the hashes, `integrity_check` and the schema version first (a bad backup changes nothing), then makes a safety backup (the newest 5 are kept), then replaces the database and adds the images. This computer's own settings (backup folder, CLI paths, RemNote connection, role settings, appearance (theme and text size)) are kept, and reviews are rebuilt. The backup's database is copied to a private folder, migrated and compared with this build's schema first (an extra or missing table, trigger or view is rejected). Restore is refused while an AI job runs.
+- **Restore:** validates the hashes, `integrity_check` and the schema version first (a bad backup changes nothing), then makes a safety backup (the newest 5 are kept), then replaces the database and adds the images. This computer's own settings (backup folder, CLI paths, RemNote connection, role settings, appearance (theme and text size)) are kept. The backup's database is copied to a private folder, migrated and compared with this build's schema first (an extra or missing table, trigger or view is rejected). Restore is refused while an AI job runs.
 - **Export:** one file, `Gabaritei-<date>.gabaritei`: a zip with a consistent DB copy, the images and the manifest of hashes.
 - **Import:** unpacks the file into a temporary folder (only the names a snapshot has, with per-file and total size limits), validates and stages it like a backup, makes a safety backup, then replaces local data. An invalid file changes nothing. There's no merging, so use one computer at a time; the UI warns about it. Like a restore, it keeps this computer's backup folder, CLI paths, RemNote connection, role settings and appearance (theme and text size), and it is refused while an AI job runs.
 - **App log:** `<app data>/gabaritei.log`, capped at 256 KiB and rotated to `gabaritei.log.old`. It records failures (a failed backup, a failed delete, an error behind a generic message) so they can be diagnosed in a release build. It never holds study content (questions, prompts, agent output) or credentials.
@@ -172,9 +165,8 @@ The patterns below were **verified against the installed CLIs** (Claude Code 2.1
 **Rust crates and modules**
 - `db`: rusqlite, migrations
 - `bank`: questions, topics, collections, dedup, import
-- `attempts`: sessions, feedback modes, scoring
+- `answers`: standalone answers, reveal and scoring
 - `metrics`: strength, trend, CSV
-- `learning`: errors, spaced repetition
 - `ai`: runner, `claude`, `codex`, prompts, schemas, roles
 - `backup`: daily, restore, export/import
 - `migrate`: legacy bank import
@@ -183,29 +175,26 @@ The patterns below were **verified against the installed CLIs** (Claude Code 2.1
 - `home`
 - `topics_tree`, `create_topic`
 - `collections`, `collection`
-- `session_start`, `attempt`, `answer`, `eliminate`, `flag`, `finish`, `abandon`
-- `annul`, `recheck`, `apply_recheck`, `explain`
+- `answer_question`, `set_question_flag`
+- `annul_answer`, `unannul_answer`, `recheck_ask`, `recheck_apply`, `recheck_dismiss`, `explain_ask`
 - `metrics`, `trend`, `export_csv`
-- `learning`
 - `generate`, `cancel`, `draft`, `import_draft`, `discard_draft`
 - `settings_get` / `settings_set`, `cli_test`
 - `backup_status`, `backup_now`, `backup_choose_folder`, `backup_use_default_folder`, `backup_restore`, `export_data`, `import_data`
 
 **Events:** generation progress, re-check and explain progress.
 
-**Frontend pages (Solid):** *Início*, *Banco*, *Gerar*, *Revisar pacote*, *Resolver*, *Desempenho*, *Configurações*.
+**Frontend pages (Solid):** *Início*, *Banco*, *Gerar*, *Revisar pacote*, *Desempenho*, *Configurações*.
 
 **Tables:**
-- `topics`, `questions`, `question_topics`
+- `topics`, `questions` (including `flagged`), `question_topics`
 - `collections`, `collection_items`
-- `attempts` (source, feedback mode)
-- `responses` (snapshot, choice, eliminated, flagged, revealed_at)
-- `review_state`
+- `answers` (question, choice, answered at)
 - `drafts`
 - `key_changes` (re-check audit)
 - `settings`
 
-That's 11 tables, down from 16.
+That's 9 tables, down from 16.
 
 ---
 
@@ -221,7 +210,5 @@ That's 11 tables, down from 16.
 |---|---|
 | Count per generation | 1–30. Each question goes through the blind check, so large batches are slow. |
 | Import with disputed questions | Two buttons: **Import all** (disputed questions get a badge after you answer) and **Import agreed only**. |
-| Topic session order | Unseen questions first, then least recently answered, with annulled questions excluded |
 | Role defaults | Owner decision (2026-11-20): **every role defaults to Codex `gpt-6.2-sol` at extra-high effort** (Generate, Blind check, Re-check and Explain). Set on first run in Settings and editable per role. |
-| `Estudo` lock rule | Once revealed, a question's choice can't change |
 | Export file name | `Gabaritei-<date>.gabaritei` (a zip) |

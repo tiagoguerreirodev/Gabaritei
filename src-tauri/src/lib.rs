@@ -7,7 +7,6 @@
 pub mod ai;
 pub mod answers;
 pub mod appearance;
-pub mod attempts;
 pub mod backup;
 pub mod bank;
 pub mod clock;
@@ -17,7 +16,6 @@ mod enum_text;
 pub mod error;
 pub mod ids;
 pub mod images;
-pub mod learning;
 pub mod log;
 pub mod metrics;
 pub mod migrate;
@@ -80,24 +78,12 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::legacy_import_status,
             commands::import_legacy_bank,
             commands::home,
-            commands::active_attempts,
-            commands::attempt_history,
-            commands::attempt_closing,
             commands::performance,
             commands::export_performance_csv,
-            commands::session_start,
-            commands::attempt,
-            commands::answer,
             commands::answer_question,
             commands::annul_answer,
             commands::unannul_answer,
             commands::set_question_flag,
-            commands::eliminate,
-            commands::flag,
-            commands::finish,
-            commands::abandon,
-            commands::annul,
-            commands::unannul,
             commands::ai_settings,
             commands::ai_catalog,
             commands::ai_role_options,
@@ -136,8 +122,6 @@ fn open_state(data_dir: PathBuf) -> AppResult<(db::Database, paths::AppPaths)> {
     database.with(|conn| ai::blind_check::recover_interrupted(conn))?;
     // Attachment copies of drafts that are gone (a kill mid-generation, a draft removed another way).
     database.with(|conn| ai::draft_files::sweep(conn, &paths.draft_files_dir()))?;
-    // Reviews are derived: history from before the feature, or a restored backup, gets its schedule.
-    database.transaction(|tx| learning::refresh_all(tx))?;
     Ok((database, paths))
 }
 
@@ -207,8 +191,7 @@ fn manage_services<R: Runtime>(app: &App<R>, database: db::Database, paths: path
 }
 
 fn cleanup_restored_data(conn: &rusqlite::Connection) -> AppResult<()> {
-    ai::blind_check::recover_interrupted(conn)?;
-    learning::refresh_all(conn)
+    ai::blind_check::recover_interrupted(conn)
 }
 
 /// Reads the machine names at startup, before the backup service starts working.

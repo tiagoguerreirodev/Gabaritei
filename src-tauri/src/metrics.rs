@@ -1,7 +1,7 @@
 //! Performance metrics: topic strength from the latest answer per question, weekly trend,
 //! CSV export (spec §3.4, decision 19).
 //!
-//! Everything is derived from current question state through [`attempts::outcome`], so key
+//! Everything is derived from current question state through [`answers::outcome`], so key
 //! corrections and annulments re-score history. One query feeds the topic groups and one
 //! feeds the trend; both are folded in Rust in a single pass, with no per-row JSON parsing.
 //!
@@ -21,8 +21,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::ai::draft::DraftStatus;
-use crate::answers::ANSWER_TIME_SQL;
-use crate::attempts::{self, ActiveAttempt, Outcome, Score, outcome};
+use crate::answers::{ANSWER_TIME_SQL, Outcome, Score, outcome};
 use crate::bank::TopicPath;
 pub use crate::bank::tags::FilterOptions;
 use crate::error::AppResult;
@@ -562,21 +561,14 @@ pub struct HomeSummary {
     /// The topic with the lowest achievement among those with something evaluated: the
     /// home page suggests training it when nothing more urgent waits.
     pub weakest_topic: Option<WeakTopic>,
-    /// Unfinished attempts to resume, newest first.
-    pub active_attempts: Vec<ActiveAttempt>,
-    /// Spaced-repetition reviews due at `now` (counts rows of `review_state`, filled by #21).
-    pub due_reviews: u32,
-    /// Of the due reviews, how many sit in an unfinished attempt: they stay due, but a new
-    /// reviews session leaves them out.
-    pub due_in_open_attempt: u32,
     /// Generated packages waiting for review.
     pub drafts_waiting: u32,
     /// The first-use checklist; empty once every step is done.
     pub first_steps: Vec<FirstStepStatus>,
 }
 
-/// The home summary at `now` (an RFC 3339 UTC timestamp).
-pub fn home(conn: &Connection, now: &str) -> AppResult<HomeSummary> {
+/// The home summary.
+pub fn home(conn: &Connection) -> AppResult<HomeSummary> {
     let mut groups = StrengthGroups::default();
     visit_topic_results(
         conn,
@@ -604,9 +596,6 @@ pub fn home(conn: &Connection, now: &str) -> AppResult<HomeSummary> {
         overall,
         areas,
         weakest_topic,
-        active_attempts: attempts::active(conn)?,
-        due_reviews: crate::learning::due_count(conn, now)?,
-        due_in_open_attempt: crate::learning::due_in_open_attempt(conn, now)?,
         drafts_waiting: count(
             "SELECT COUNT(*) FROM drafts WHERE status = ?1",
             &[&DraftStatus::Review],

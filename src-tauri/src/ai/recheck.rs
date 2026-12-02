@@ -22,7 +22,6 @@ use crate::bank::question::Question;
 use crate::db::Database;
 use crate::error::AppResult;
 use crate::ids::AnswerId;
-use crate::learning;
 
 const MAX_REASONING: usize = 20_000;
 
@@ -206,8 +205,6 @@ pub fn apply(
             now
         ],
     )?;
-    // Reviews are derived from the current key, so they follow the change.
-    learning::refresh_question(conn, &question_id)?;
     answers::revealed(conn, answer_id)
 }
 

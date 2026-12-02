@@ -11,7 +11,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::attempts::{Score, outcome};
+use crate::answers::{Score, outcome};
 use crate::error::{AppError, AppResult};
 use crate::ids::CollectionId;
 use crate::metrics::{self, AreaStats};

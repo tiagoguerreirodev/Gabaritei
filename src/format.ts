@@ -1,4 +1,4 @@
-import type { ResponseView } from "./bindings/ResponseView";
+import type { FlaggedContent } from "./bindings/FlaggedContent";
 
 /** pt-BR number, e.g. 9.368. */
 export const formatNumber = (n: number, options?: Intl.NumberFormatOptions) =>
@@ -21,7 +21,7 @@ export const questionCount = (n: number) =>
   `${formatNumber(n)} ${n === 1 ? "questão" : "questões"}`;
 
 /** Keyboard letters for a question's options: A–E, or C/E for Certo/Errado. */
-export const optionLetters = (question: Pick<ResponseView, "type" | "options">) =>
+export const optionLetters = (question: Pick<FlaggedContent, "type" | "options">) =>
   question.type === "boolean"
     ? ["C", "E"]
     : ["A", "B", "C", "D", "E"].slice(0, question.options.length);

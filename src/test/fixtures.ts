@@ -43,9 +43,6 @@ export const emptyHome: HomeSummary = {
   overall: stats(0, 0, 0, 0),
   areas: [],
   weakestTopic: null,
-  activeAttempts: [],
-  dueReviews: 0,
-  dueInOpenAttempt: 0,
   draftsWaiting: 0,
   firstSteps: [],
 };

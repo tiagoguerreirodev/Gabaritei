@@ -64,5 +64,6 @@ export const outcomeText: Record<Outcome, string> = {
 export const studyStatusLabels: Record<StudyStatus, string> = {
   unseen: "Nunca resolvidas",
   wrong: "Erradas",
+  correct: "Acertadas",
   flagged: "Sinalizadas",
 };

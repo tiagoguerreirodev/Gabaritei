@@ -9,7 +9,9 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::answers::{ANSWER_TIME_SQL, MISS_SQL};
+pub use page::{LastAnswer, PAGE_SIZE, PageCursor, QuestionCard, QuestionPage, page};
+
+use crate::answers::{ANSWER_TIME_SQL, HIT_SQL, MISS_SQL};
 use crate::error::AppResult;
 use crate::ids::{CollectionId, QuestionId, TopicId};
 use crate::ordering::cmp_pt;
@@ -33,17 +35,20 @@ pub enum StudyStatus {
     Unseen,
     /// The latest answer is wrong.
     Wrong,
+    /// The latest answer is right under the current key.
+    Correct,
     /// Flagged on the question itself.
     Flagged,
 }
 
 impl StudyStatus {
-    const ALL: [Self; 3] = [Self::Unseen, Self::Wrong, Self::Flagged];
+    const ALL: [Self; 4] = [Self::Unseen, Self::Wrong, Self::Correct, Self::Flagged];
 
     fn holds(self, facts: &QuestionFacts) -> bool {
         match self {
             Self::Unseen => !facts.answered,
             Self::Wrong => facts.latest_wrong,
+            Self::Correct => facts.latest_correct,
             Self::Flagged => facts.flagged,
         }
     }
@@ -99,6 +104,16 @@ pub struct SelectionSummary {
     pub area_choices: Vec<AreaCount>,
     /// Like `area_choices`, per matter.
     pub matter_choices: Vec<MatterCount>,
+}
+
+/// The ids of the non-annulled questions the filter matches.
+fn matching_ids(conn: &Connection, filter: &QuestionFilter) -> AppResult<HashSet<QuestionId>> {
+    let candidates = load_candidates(conn, filter)?;
+    Ok(candidates
+        .iter()
+        .filter(|candidate| candidate.matches(filter))
+        .map(|candidate| candidate.id.clone())
+        .collect())
 }
 
 pub fn summary(conn: &Connection, filter: &QuestionFilter) -> AppResult<SelectionSummary> {
@@ -188,6 +203,7 @@ fn count(candidates: &[Candidate], keep: impl Fn(&Candidate) -> bool) -> u32 {
 struct QuestionFacts {
     answered: bool,
     latest_wrong: bool,
+    latest_correct: bool,
     flagged: bool,
 }
 
@@ -199,6 +215,7 @@ struct TopicPlace {
 }
 
 struct Candidate {
+    id: QuestionId,
     /// Every topic the question is under.
     topics: Vec<TopicPlace>,
     facts: QuestionFacts,
@@ -249,7 +266,8 @@ fn load_candidates(conn: &Connection, filter: &QuestionFilter) -> AppResult<Vec<
     };
     let mut topics = topics_by_question(conn)?;
     let answered = question_set(conn, "SELECT DISTINCT question_id FROM answers", [])?;
-    let latest_wrong = latest_wrong_questions(conn)?;
+    let latest_wrong = latest_answer_questions(conn, MISS_SQL)?;
+    let latest_correct = latest_answer_questions(conn, HIT_SQL)?;
     let flagged = question_set(conn, "SELECT id FROM questions WHERE flagged = 1", [])?;
 
     let mut stmt = conn.prepare("SELECT id FROM questions WHERE annulled = 0 ORDER BY id")?;
@@ -264,8 +282,10 @@ fn load_candidates(conn: &Connection, filter: &QuestionFilter) -> AppResult<Vec<
             facts: QuestionFacts {
                 answered: answered.contains(&id),
                 latest_wrong: latest_wrong.contains(&id),
+                latest_correct: latest_correct.contains(&id),
                 flagged: flagged.contains(&id),
             },
+            id,
         })
         .collect())
 }
@@ -303,8 +323,9 @@ fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<To
     Ok(topics)
 }
 
-/// Questions whose latest answer (by time, then id) differs from the current key.
-fn latest_wrong_questions(conn: &Connection) -> AppResult<HashSet<QuestionId>> {
+/// Questions whose latest answer (by time, then id) satisfies `predicate`, an SQL condition over
+/// the answer `r` and its question `q`.
+fn latest_answer_questions(conn: &Connection, predicate: &str) -> AppResult<HashSet<QuestionId>> {
     question_set(
         conn,
         &format!(
@@ -315,11 +336,13 @@ fn latest_wrong_questions(conn: &Connection) -> AppResult<HashSet<QuestionId>> {
                FROM answers r)
              SELECT r.question_id FROM latest r
              JOIN questions q ON q.id = r.question_id
-             WHERE r.rank = 1 AND {MISS_SQL}"
+             WHERE r.rank = 1 AND {predicate}"
         ),
         [],
     )
 }
+
+mod page;
 
 #[cfg(test)]
 mod tests;

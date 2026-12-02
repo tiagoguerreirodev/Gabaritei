@@ -23,7 +23,7 @@ export const emptyBancoState: BancoState = {
   matters: [],
 };
 
-export const studyStatuses: StudyStatus[] = ["unseen", "wrong", "flagged"];
+export const studyStatuses: StudyStatus[] = ["unseen", "wrong", "correct", "flagged"];
 
 /** Area and matter names may hold commas, so their lists use a character names never hold. */
 const NAME_SEPARATOR = "|";

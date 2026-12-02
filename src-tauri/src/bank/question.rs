@@ -50,8 +50,9 @@ crate::enum_text::stored_enum!(QuestionType {
         Boolean => "boolean",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 #[serde(deny_unknown_fields)]
+#[ts(export)]
 pub struct QuestionOption {
     pub id: String,
     pub text: String,

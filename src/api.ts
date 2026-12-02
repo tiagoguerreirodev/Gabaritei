@@ -42,7 +42,9 @@ import type { RoleOptions } from "./bindings/RoleOptions";
 import type { TopicPath } from "./bindings/TopicPath";
 import type { CountLimits } from "./bindings/CountLimits";
 import type { CountContext } from "./bindings/CountContext";
+import type { PageCursor } from "./bindings/PageCursor";
 import type { QuestionFilter } from "./bindings/QuestionFilter";
+import type { QuestionPage } from "./bindings/QuestionPage";
 import type { SelectionSummary } from "./bindings/SelectionSummary";
 import type { TopicTree } from "./bindings/TopicTree";
 
@@ -95,6 +97,9 @@ export const api = {
   /** Counts and facets for a combined filter. Numbers only, never question text. */
   selectionSummary: (filter: QuestionFilter) =>
     call<SelectionSummary>("selection_summary", { filter }),
+  /** One page of question cards for the filter, without keys. `after` is the previous `next`. */
+  questionsPage: (filter: QuestionFilter, after: PageCursor | null) =>
+    call<QuestionPage>("questions_page", { filter, after }),
   /** One page of collections matching the search and filters. */
   collections: (query: CollectionQuery) => call<CollectionPage>("collections", { query }),
   /** One collection. */

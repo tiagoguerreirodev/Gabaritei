@@ -18,6 +18,9 @@ pub(crate) const ANSWER_TIME_SQL: &str = "r.answered_at";
 /// SQL predicate for a non-annulled question q and its answer r.
 pub(crate) const MISS_SQL: &str = "r.choice IS NOT NULL AND r.choice <> q.answer_id";
 
+/// SQL predicate for a non-annulled question q whose answer r is the key.
+pub(crate) const HIT_SQL: &str = "r.choice = q.answer_id";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuestionStatus {
     Valid,

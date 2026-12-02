@@ -56,6 +56,7 @@ export default function Performance() {
   const query = (): PerformanceQuery => ({
     contest: contest() || null,
     board: board() || null,
+    period: "all",
     utcOffsetMinutes: localOffsetMinutes(),
   });
   const [result, { refetch }] = createResource(query, (q) => api.performance(q));

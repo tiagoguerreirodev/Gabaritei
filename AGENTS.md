@@ -49,7 +49,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src-tauri/src/error.rs` | `AppError`: every command returns `AppResult<T>`; the frontend receives `{ message }` in pt-BR. |
 | `src-tauri/src/answers/` | Standalone answers: recording an answer and its reveal, flags, and scoring. |
 | `src-tauri/src/metrics.rs`, `metrics/csv.rs` | Performance, home summaries and topic accuracy. CSV formatting and file export live in `csv.rs`. |
-| `src-tauri/src/selection.rs` | Banco's combined question filter: counts with facets (numbers only), allowed orders, and the question pick for a filter session. |
+| `src-tauri/src/selection.rs` | Banco's combined question filter: counts with facets (numbers only). |
 | `src-tauri/src/ordering.rs` | Portuguese text folding and ordering of optional values. Collection filter options are shared in `bank/tags.rs`. |
 | `src-tauri/src/ai/remnote_probe.rs` | Tests the configured RemNote server and reads its list of tools. |
 | `src-tauri/src/backup.rs`, `backup/` | Backup DTOs and service, with modules for names, computer ownership, folders, probes, old-folder offers, rotation, restore, relocation, snapshots and data files. |
@@ -70,7 +70,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src/bindings/` | TypeScript types **generated** from Rust by `cargo test` (ts-rs). Committed; never edit by hand. |
 | `src/routes.ts`, `src/pages/` | Route table (pt-BR labels, menu placement) and one component per page. |
 | `src/pages/generate/` | Generation form fields for the topic, roles, quantity and sources. |
-| `src/pages/bank/` | Banco: filter panels, caderno picker, result panel, URL state (`filterUrl.ts`) and presets. |
+| `src/pages/bank/` | Banco: filter bar menus (topics, status, collection), active filters, result panel, URL state (`filterUrl.ts`) and presets. |
 | `src/pages/review/` | Package verdict counts, question preview lines and import or discard actions. |
 | `src/pages/settings/` | Settings sections, including backup controls and the backup relocation notice. |
 | `src/components/` | Shared UI: `Modal` and `ConfirmModal`, toasts (`showToast`, `showError`; `Toaster` lives in the layout), `ResourceView` for loading and retry states, `InlineError` for alerts, and `errorMessage()` for anything thrown. |
@@ -255,7 +255,7 @@ The non-negotiable rules, the architecture rules and the tools (rustfmt, clippy,
 | múltipla escolha | 5-option format | `multiple` question type |
 | anular | annul a question (excluded from scores) | `annulled` |
 | resposta | answer: one chosen option for one question at one time | `answer` |
-| caderno de erros | error notebook | `errors` |
+| erradas (preset de erros) | Banco status and preset of wrong answers | `errors` |
 | aproveitamento | points ÷ evaluated questions | `achievement` |
 | acerto entre respondidas | correct ÷ answered | `accuracy` |
 

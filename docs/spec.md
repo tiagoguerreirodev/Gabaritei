@@ -175,8 +175,8 @@ The patterns below were **verified against the installed CLIs** (Claude Code 2.1
 - `home`
 - `topics_tree`, `create_topic`
 - `collections`, `collection`
-- `answer_question`, `set_flag`
-- `annul`, `recheck`, `apply_recheck`, `explain`
+- `answer_question`, `set_question_flag`
+- `annul_answer`, `unannul_answer`, `recheck_ask`, `recheck_apply`, `recheck_dismiss`, `explain_ask`
 - `metrics`, `trend`, `export_csv`
 - `generate`, `cancel`, `draft`, `import_draft`, `discard_draft`
 - `settings_get` / `settings_set`, `cli_test`

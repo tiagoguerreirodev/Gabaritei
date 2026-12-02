@@ -12,6 +12,7 @@ use ts_rs::TS;
 use super::agent::Agent;
 use super::catalog::{CatalogCache, ensure_listed};
 use super::discovery::{self, CliStatus};
+use super::pi_extensions;
 use super::roles::{Role, RoleConfig, RoleSettings};
 use super::runner::{JobSpec, RemNoteAccess, is_valid_tool_name, is_write_like};
 use super::secrets::Secrets;
@@ -173,6 +174,21 @@ pub(crate) fn test_cli(
         settings.cli_paths.get(agent).map(Path::new),
         &paths.pi_agent_dir(),
     ))
+}
+
+/// Installs the pinned Pi extensions into the app's Pi folder, then tests Pi again.
+pub(crate) fn install_pi_extensions(
+    db: &Database,
+    secrets: &Secrets,
+    paths: &AppPaths,
+) -> AppResult<CliStatus> {
+    let settings = db.with(|conn| load(conn, secrets))?;
+    let custom = settings.cli_paths.get(Agent::Pi).map(Path::new);
+    let pi_agent_dir = paths.pi_agent_dir();
+    let cli = discovery::find_cli(Agent::Pi, custom)
+        .ok_or_else(|| invalid("O Pi não foi encontrado. Confira Configurações › Agentes."))?;
+    pi_extensions::install(&cli, &pi_agent_dir)?;
+    Ok(discovery::cli_test(Agent::Pi, custom, &pi_agent_dir))
 }
 
 fn load_remnote(conn: &Connection) -> AppResult<RemNoteSettings> {

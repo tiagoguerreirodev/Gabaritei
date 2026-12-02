@@ -51,6 +51,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src-tauri/src/metrics.rs`, `metrics/csv.rs` | Performance, home summaries and topic accuracy. CSV formatting and file export live in `csv.rs`. |
 | `src-tauri/src/selection.rs` | Banco's combined question filter: counts with facets (numbers only). |
 | `src-tauri/src/ordering.rs` | Portuguese text folding and ordering of optional values. Collection filter options are shared in `bank/tags.rs`. |
+| `src-tauri/src/ai/pi_extensions.rs` | The pinned Pi extensions: which are missing, installing them into the app's Pi folder, and refusing a run while one is missing. |
 | `src-tauri/src/ai/remnote_probe.rs` | Tests the configured RemNote server and reads its list of tools. |
 | `src-tauri/src/backup.rs`, `backup/` | Backup DTOs and service, with modules for names, computer ownership, folders, probes, old-folder offers, rotation, restore, relocation, snapshots and data files. |
 | `src-tauri/src/ai/runner/` | Local CLI process isolation, cancellation and streaming, plus per-run file staging and private CLI configuration. |

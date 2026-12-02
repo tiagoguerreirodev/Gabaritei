@@ -14,6 +14,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::agent::Agent;
+use super::pi_extensions;
 
 /// Makes Pi use this folder instead of `~/.pi/agent` (verified in `docs/ai-cli.md`).
 pub(super) const PI_AGENT_DIR_ENV: &str = "PI_CODING_AGENT_DIR";
@@ -124,6 +125,8 @@ pub struct CliStatus {
     pub logged_in: Option<bool>,
     /// Only for Pi: whether the executable really is Pi. Other programs are also named `pi`.
     pub is_pi: Option<bool>,
+    /// Whether the pinned Pi extensions are installed. `true` for the other CLIs, which have none.
+    pub extensions_ready: bool,
     /// pt-BR summary, safe to show as is.
     pub message: String,
 }
@@ -313,6 +316,7 @@ pub fn cli_test(agent: Agent, custom: Option<&Path>, pi_agent_dir: &Path) -> Cli
             version: None,
             logged_in: None,
             is_pi: None,
+            extensions_ready: agent != Agent::Pi,
             message: not_found_message(agent, custom.is_some()),
         };
     };
@@ -324,6 +328,7 @@ pub fn cli_test(agent: Agent, custom: Option<&Path>, pi_agent_dir: &Path) -> Cli
             version: None,
             logged_in: None,
             is_pi: Some(false),
+            extensions_ready: false,
             message: "Pi: o programa `pi` encontrado não é o Pi.".to_owned(),
         };
     }
@@ -351,6 +356,8 @@ pub fn cli_test(agent: Agent, custom: Option<&Path>, pi_agent_dir: &Path) -> Cli
         version,
         logged_in,
         is_pi: (agent == Agent::Pi).then_some(true),
+        extensions_ready: agent != Agent::Pi
+            || pi_extensions::missing(&cli, pi_agent_dir).is_ok_and(|missing| missing.is_empty()),
         message,
     }
 }
@@ -555,6 +562,30 @@ esac"#
             status.message,
             "Pi: instalado, mas sem login. Use Entrar com ChatGPT."
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pi_reports_whether_the_extensions_are_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = |packages: &str| {
+            crate::ai::runner::tests::write_script(
+                dir.path(),
+                "pi",
+                &format!(
+                    r#"case "$1" in
+  --version) echo "1.7.0";;
+  auth) echo "pi auth login";;
+  list) printf '%s\n' "User packages:" {packages};;
+esac"#
+                ),
+            )
+        };
+        let none = script("");
+        assert!(!cli_test(Agent::Pi, Some(&none), dir.path()).extensions_ready);
+
+        let all = script(r#""  npm:pi-web-search@1.7.0" "  npm:@nqbao/pi-json-schema@0.1.1""#);
+        assert!(cli_test(Agent::Pi, Some(&all), dir.path()).extensions_ready);
     }
 
     #[cfg(unix)]

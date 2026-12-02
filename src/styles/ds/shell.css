@@ -5,7 +5,7 @@
   min-height: 100vh;
 }
 
-/* Focus mode (an unfinished attempt is open): no nav, the page is only the exam. */
+/* Focus mode (Banco's Modo foco): no nav, the page is only the question. */
 .shell.focus-mode {
   grid-template-columns: minmax(0, 1fr);
 }

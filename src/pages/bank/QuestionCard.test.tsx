@@ -21,14 +21,18 @@ const multiple = (id: string, overrides: Partial<QuestionCardData> = {}): Questi
   ...overrides,
 });
 
-const answered = (questionId: string, choice: string): AnswerResult => ({
+const answered = (
+  questionId: string,
+  choice: string,
+  explanation = "Porque sim.",
+): AnswerResult => ({
   id: "answer-1",
   questionId,
   choice,
   answeredAt: "2026-11-12T12:00:00Z",
   reveal: {
     answerId: "b",
-    explanation: "Porque sim.",
+    explanation,
     refs: [],
     annulled: false,
     outcome: choice === "b" ? "correct" : "wrong",
@@ -37,13 +41,13 @@ const answered = (questionId: string, choice: string): AnswerResult => ({
 });
 
 /** Records the commands sent; `answer_question` replies with the reveal for the choice. */
-function backend() {
+function backend(explanation = "Porque sim.", explainGate: Promise<void> = Promise.resolve()) {
   const calls: { command: string; args: unknown }[] = [];
-  mockIPC((command, args) => {
+  mockIPC(async (command, args) => {
     calls.push({ command, args });
     if (command === "answer_question") {
       const { questionId, choice } = args as { questionId: string; choice: string };
-      return answered(questionId, choice);
+      return answered(questionId, choice, explanation);
     }
     if (command === "annul_answer" || command === "unannul_answer") {
       const annulled = command === "annul_answer";
@@ -52,6 +56,23 @@ function backend() {
         ...base,
         reveal: { ...base.reveal, annulled, outcome: annulled ? "annulled" : "wrong" },
       };
+    }
+    if (command === "recheck_ask") {
+      return {
+        verdict: "wrong",
+        correctedKey: "a",
+        reasoning: "A primeira está certa.",
+        sources: [],
+      };
+    }
+    if (command === "recheck_apply") {
+      const base = answered("q1", "a");
+      return { ...base, reveal: { ...base.reveal, answerId: "a", outcome: "correct" } };
+    }
+    if (command === "explain_ask") {
+      await explainGate;
+      const base = answered("q1", "a", explanation);
+      return { ...base, reveal: { ...base.reveal, explanation: "Explicação nova.", refs: ["CF"] } };
     }
     return null;
   });
@@ -228,5 +249,87 @@ describe("QuestionCard", () => {
     await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
 
     expect(screen.queryByRole("button", { name: "Anular" })).not.toBeInTheDocument();
+  });
+
+  it("Pedir revisão à IA shows the verdict and applying updates the key on this card", async () => {
+    const calls = backend();
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+    await screen.findByText("Porque sim.");
+
+    await user.click(screen.getByRole("button", { name: "Pedir revisão à IA" }));
+
+    expect(await screen.findByText("A IA discorda do gabarito.")).toBeInTheDocument();
+    expect(calls.at(-1)).toEqual({ command: "recheck_ask", args: { answerId: "answer-1" } });
+
+    await user.click(screen.getByRole("button", { name: /Aplicar novo gabarito/ }));
+
+    expect(calls.at(-1)).toEqual({ command: "recheck_apply", args: { answerId: "answer-1" } });
+    expect(await screen.findByText(/Você acertou\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pedir revisão à IA" })).toBeInTheDocument();
+  });
+
+  it("Explicar appears only without an explanation and fills it in", async () => {
+    const calls = backend("");
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+
+    await user.click(await screen.findByRole("button", { name: "Explicar" }));
+
+    expect(calls.at(-1)).toEqual({ command: "explain_ask", args: { answerId: "answer-1" } });
+    expect(await screen.findByText("Explicação nova.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Explicar" })).not.toBeInTheDocument();
+  });
+
+  it("an explanation arriving after Anular keeps the card annulled", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    backend("", gate);
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+    await user.click(await screen.findByRole("button", { name: "Explicar" }));
+
+    await user.click(screen.getByRole("button", { name: "Anular" }));
+    expect(await screen.findByRole("button", { name: "Restaurar" })).toBeInTheDocument();
+    release();
+
+    expect(await screen.findByText("Explicação nova.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restaurar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Anular" })).not.toBeInTheDocument();
+  });
+
+  it("Explicar is not offered when the explanation exists", async () => {
+    backend();
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+    await screen.findByText("Porque sim.");
+
+    expect(screen.queryByRole("button", { name: "Explicar" })).not.toBeInTheDocument();
+  });
+
+  it("after a key change, loading the page again shows the card clean", async () => {
+    backend();
+    const user = userEvent.setup();
+    const first = render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+    await user.click(await screen.findByRole("button", { name: "Pedir revisão à IA" }));
+    await user.click(await screen.findByRole("button", { name: /Aplicar novo gabarito/ }));
+    await screen.findByText(/Você acertou\./);
+    first.unmount();
+
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+
+    expect(screen.getByRole("button", { name: "Responder" })).toBeDisabled();
+    expect(screen.queryByText(/Gabarito/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Porque sim.")).not.toBeInTheDocument();
   });
 });

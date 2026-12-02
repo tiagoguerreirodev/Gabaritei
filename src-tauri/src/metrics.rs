@@ -5,13 +5,11 @@
 //! corrections and annulments re-score history. One query feeds the topic groups and one
 //! feeds the trend; both are folded in Rust in a single pass, with no per-row JSON parsing.
 //!
-//! * **Topic strength** looks at *finished* attempts only, filtered by feedback mode, and
-//!   keeps the latest *answered* response of each question (by attempt finish time); a blank
-//!   response is used only for a question that was never answered, so a blank never hides
-//!   an earlier answer and coverage means "ever answered". A question counts
-//!   once per group (area, area › matter, area › matter › topic).
-//! * **Weekly trend** uses *every* answer of finished attempts, grouped by ISO week (Monday
-//!   to Sunday) in the caller's local time.
+//! * **Topic strength** keeps the latest answer of each question (by `answered_at`, ties broken
+//!   by id). A question never answered counts as blank, so coverage means "ever answered". A
+//!   question counts once per group (area, area › matter, area › matter › topic).
+//! * **Weekly trend** uses *every* answer, grouped by ISO week (Monday to Sunday) in the
+//!   caller's local time.
 //!   Each topic also carries its own trend, cut to its latest weeks with answers.
 //! * **Contest and board** filters match questions that belong to a collection with that tag.
 
@@ -23,9 +21,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::ai::draft::DraftStatus;
-use crate::attempts::{
-    self, ActiveAttempt, FeedbackMode, Outcome, RESPONSE_TIME_SQL, Score, outcome,
-};
+use crate::answers::ANSWER_TIME_SQL;
+use crate::attempts::{self, ActiveAttempt, Outcome, Score, outcome};
 use crate::bank::TopicPath;
 pub use crate::bank::tags::FilterOptions;
 use crate::error::AppResult;
@@ -48,7 +45,6 @@ pub const TOPIC_TREND_WEEKS: usize = 8;
 pub struct PerformanceQuery {
     pub contest: Option<String>,
     pub board: Option<String>,
-    pub feedback_mode: Option<FeedbackMode>,
     /// Minutes to add to UTC to get the viewer's local time (−180 in Brasília). Decides which
     /// ISO week an answer belongs to.
     pub utc_offset_minutes: i32,
@@ -247,17 +243,14 @@ fn visit_topic_results(
     query: &PerformanceQuery,
     mut visit: impl FnMut(&QuestionId, TopicId, TopicPath, &Row),
 ) -> AppResult<()> {
-    // One row per (question, topic). `latest` keeps the newest response of each question.
+    // One row per (question, topic). `latest` keeps the newest answer of each question.
     let sql = format!(
         "WITH latest AS (
              SELECT r.question_id, r.choice,
                     ROW_NUMBER() OVER (
                         PARTITION BY r.question_id
-                        ORDER BY r.choice IS NULL, {RESPONSE_TIME_SQL} DESC, a.id DESC,
-                                 r.position DESC) AS rn
-             FROM responses r JOIN attempts a ON a.id = r.attempt_id
-             WHERE a.finished_at IS NOT NULL
-               AND (:mode IS NULL OR a.feedback_mode = :mode))
+                        ORDER BY {ANSWER_TIME_SQL} DESC, r.id DESC) AS rn
+             FROM answers r)
          SELECT q.id, q.answer_id, q.annulled, t.id, t.area, t.matter, t.topic,
                 l.question_id IS NOT NULL, l.choice
          FROM questions q
@@ -268,7 +261,6 @@ fn visit_topic_results(
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query(named_params! {
-        ":mode": query.feedback_mode,
         ":contest": tag(&query.contest),
         ":board": tag(&query.board),
     })?;
@@ -407,8 +399,8 @@ fn sort_areas(areas: &mut [AreaStats]) {
     areas.sort_by(|a, b| weakest_first((&a.stats, &a.name), (&b.stats, &b.name)));
 }
 
-/// Strength of every area, matter and topic for the Banco tree, over all finished attempts
-/// in either mode, including topics created ahead of time that have no questions yet.
+/// Strength of every area, matter and topic for the Banco tree, over all answers,
+/// including topics created ahead of time that have no questions yet.
 /// Unlike [`performance`], groups keep name order.
 pub fn bank_strength(conn: &Connection) -> AppResult<Vec<AreaStats>> {
     let mut groups = StrengthGroups::default();
@@ -480,7 +472,7 @@ enum WeeklyScope {
     PerTopic,
 }
 
-/// Visits every counted answer (correct or wrong) of finished attempts with the Monday of
+/// Visits every counted answer (correct or wrong) with the Monday of
 /// its local week, and, for [`WeeklyScope::PerTopic`], once per topic of its question.
 fn visit_weekly_answers(
     conn: &Connection,
@@ -497,19 +489,16 @@ fn visit_weekly_answers(
     };
     // `date(ts, '-6 days', 'weekday 1')` is the Monday of the ts's week.
     let sql = format!(
-        "SELECT date(r.answered_at, :offset, '-6 days', 'weekday 1'), r.choice, q.answer_id,
+        "SELECT date({ANSWER_TIME_SQL}, :offset, '-6 days', 'weekday 1'), r.choice, q.answer_id,
                 q.annulled, {topic_column}
-         FROM responses r
-         JOIN attempts a ON a.id = r.attempt_id
+         FROM answers r
          JOIN questions q ON q.id = r.question_id
          {topic_join}
-         WHERE a.finished_at IS NOT NULL AND r.choice IS NOT NULL AND r.answered_at IS NOT NULL
-           AND (:mode IS NULL OR a.feedback_mode = :mode) {FILTERS}"
+         WHERE 1 = 1 {FILTERS}"
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query(named_params! {
         ":offset": format!("{:+} minutes", offset_minutes(query)),
-        ":mode": query.feedback_mode,
         ":contest": tag(&query.contest),
         ":board": tag(&query.board),
     })?;

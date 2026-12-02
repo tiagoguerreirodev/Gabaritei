@@ -46,13 +46,7 @@ describe("App shell", () => {
   it("lists the main destinations and settings in the sidebar, in pt-BR", () => {
     render(() => <App />);
 
-    expect(linkLabels("Menu principal")).toEqual([
-      "Início",
-      "Banco",
-      "Gerar",
-      "Desempenho",
-      "Histórico",
-    ]);
+    expect(linkLabels("Menu principal")).toEqual(["Início", "Banco", "Gerar", "Desempenho"]);
     expect(linkLabels("Menu secundário")).toEqual(["Configurações"]);
   });
 
@@ -78,9 +72,12 @@ describe("App shell", () => {
     window.location.hash = "#/revisar-pacote";
     expect(await screen.findByRole("heading", { level: 1, name: "Revisar pacote" })).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Gerar" }));
+  });
 
-    window.location.hash = "#/resolver";
-    expect(await screen.findByRole("heading", { level: 1, name: "Resolver" })).toBeVisible();
+  it("old resolver links land on Banco", async () => {
+    window.location.hash = "#/resolver/abc";
+    render(() => <App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Banco" })).toBeVisible();
   });
 
   it("offers a skip link that moves focus to the page content", async () => {
@@ -119,15 +116,11 @@ describe("App shell", () => {
     ).toBeVisible();
   });
 
-  it("redirects the old learning route to the reviews shortcut in Banco", async () => {
+  it("redirects the old learning route to the errors shortcut in Banco", async () => {
     window.location.hash = "#/erros-e-revisoes";
     render(() => <App />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Banco" })).toBeVisible();
-    await waitFor(() =>
-      expect(window.location.hash).toMatch(
-        /^#\/banco\?status=due(,|%2C)wrong&ordem=dueFirst&semente=\d+$/,
-      ),
-    );
+    await waitFor(() => expect(window.location.hash).toBe("#/banco?status=wrong"));
   });
 });

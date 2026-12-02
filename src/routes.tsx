@@ -2,7 +2,6 @@ import { Navigate } from "@solidjs/router";
 import type { Component } from "solid-js";
 import Bank from "./pages/Bank";
 import Generate from "./pages/Generate";
-import History from "./pages/History";
 import Home from "./pages/Home";
 import { bancoPath } from "./pages/bank/filterUrl";
 import { presets } from "./pages/bank/presets";
@@ -10,7 +9,6 @@ import NotFound from "./pages/NotFound";
 import Performance from "./pages/Performance";
 import ReviewPackage from "./pages/ReviewPackage";
 import Settings from "./pages/Settings";
-import Solve from "./pages/Solve";
 
 export interface AppRoute {
   path: string;
@@ -30,9 +28,7 @@ export const routes: AppRoute[] = [
   { path: "/banco", label: "Banco", component: Bank, menu: "main" },
   { path: "/gerar", label: "Gerar", component: Generate, menu: "main" },
   { path: "/revisar-pacote", label: "Revisar pacote", component: ReviewPackage, menu: "waiting" },
-  { path: "/resolver", label: "Resolver", component: Solve, menu: "none" },
   { path: "/desempenho", label: "Desempenho", component: Performance, menu: "main" },
-  { path: "/historico", label: "Histórico", component: History, menu: "main" },
   { path: "/configuracoes", label: "Configurações", component: Settings, menu: "footer" },
 ];
 
@@ -40,6 +36,9 @@ export const routes: AppRoute[] = [
 export const routeDefinitions = [
   ...routes.map(({ path, component }) => ({ path, component })),
   // Old bookmarks of the removed Erros e revisões page land on the reviews shortcut.
-  { path: "/erros-e-revisoes", component: () => <Navigate href={bancoPath(presets.reviews)} /> },
+  { path: "/erros-e-revisoes", component: () => <Navigate href={bancoPath(presets.errors)} /> },
+  // Solving moves into Banco; old links to the Resolver land there.
+  { path: "/resolver/*", component: () => <Navigate href="/banco" /> },
+  { path: "/resolver", component: () => <Navigate href="/banco" /> },
   { path: "*404", component: NotFound },
 ];

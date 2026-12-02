@@ -14,14 +14,12 @@
 //!
 //! **The error notebook** is read straight from the data: a question whose latest answered response
 //! in a finished attempt is wrong (a later blank doesn't hide it), or whose latest result is a
-//! blank. Banco's `selection` module reads it through [`latest_results`].
-
-use std::collections::HashSet;
+//! blank.
 
 use rusqlite::{Connection, Statement, params, params_from_iter};
 use serde::Serialize;
 
-use crate::attempts::{HIT_SQL, MISS_SQL, RESPONSE_TIME_SQL};
+use crate::attempts::{HIT_SQL, RESPONSE_TIME_SQL};
 use crate::error::AppResult;
 use crate::ids::{AttemptId, QuestionId};
 
@@ -173,6 +171,7 @@ fn save_review(stmt: &mut Statement<'_>, review: ReviewHistory) -> AppResult<()>
     Ok(())
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LatestStatus {
     Correct,
@@ -181,6 +180,7 @@ pub(crate) enum LatestStatus {
 }
 
 /// A question's latest result in finished attempts, keeping an earlier wrong answer visible.
+#[cfg(test)]
 pub(crate) struct Latest {
     pub(crate) question_id: QuestionId,
     pub(crate) at: String,
@@ -189,7 +189,9 @@ pub(crate) struct Latest {
 
 /// A later blank never hides an earlier wrong answer. In that case the timestamp and attempt
 /// ID point to the wrong answer. Otherwise they point to the latest response.
+#[cfg(test)]
 pub(crate) fn latest_results(conn: &Connection) -> AppResult<Vec<Latest>> {
+    use crate::answers::MISS_SQL;
     let mut stmt = conn.prepare(&format!(
         "WITH base AS (
            SELECT r.question_id, a.id AS attempt_id, r.choice, ({MISS_SQL}) AS wrong, r.position,
@@ -240,14 +242,6 @@ pub(crate) fn latest_results(conn: &Connection) -> AppResult<Vec<Latest>> {
 /// and would otherwise be picked again. Every query that needs the rule embeds this one.
 pub(crate) const OPEN_ATTEMPT_QUESTIONS_SQL: &str = "SELECT DISTINCT r.question_id FROM responses r
      JOIN attempts a ON a.id = r.attempt_id AND a.finished_at IS NULL";
-
-pub(crate) fn open_attempt_questions(conn: &Connection) -> AppResult<HashSet<QuestionId>> {
-    let ids = conn
-        .prepare(OPEN_ATTEMPT_QUESTIONS_SQL)?
-        .query_map([], |r| r.get::<_, QuestionId>(0))?
-        .collect::<Result<_, _>>()?;
-    Ok(ids)
-}
 
 #[cfg(test)]
 mod tests;

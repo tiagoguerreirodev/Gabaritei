@@ -1,15 +1,11 @@
 #![cfg_attr(not(unix), allow(dead_code, unused_imports))] // fake CLIs need `sh`
 
 use super::*;
-use crate::attempts::{
-    self, FeedbackMode, Outcome, SessionSource, SessionStart, answer as answer_question, finish,
-};
+use crate::answers::{self, Outcome};
 use crate::bank::import_questions;
 use crate::bank::question::tests::multiple;
 use crate::bank::store::load_question;
 use crate::ids::QuestionId;
-use rand::SeedableRng;
-use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -25,7 +21,6 @@ struct World {
     question_id: QuestionId,
     old_key: String,
     other_option: String,
-    rng: std::cell::RefCell<rand::rngs::StdRng>,
 }
 
 /// A fake `codex exec` that records its prompt and answers with `answer.json`.
@@ -65,14 +60,6 @@ fn world(answer: impl FnOnce(&str, &str) -> Value) -> World {
                 .unwrap()
                 .id
                 .clone();
-            tx.execute(
-                "INSERT INTO collections (id, title, kind, created_at) VALUES ('c1', 'Caderno', ?1, ?2)",
-                params![crate::bank::catalog::CollectionKind::Imported, T0],
-            )?;
-            tx.execute(
-                "INSERT INTO collection_items (collection_id, position, question_id) VALUES ('c1', 0, ?1)",
-                params![id],
-            )?;
             Ok((id, question.answer_id, other))
         })
         .unwrap();
@@ -100,35 +87,15 @@ fn world(answer: impl FnOnce(&str, &str) -> Value) -> World {
         question_id,
         old_key,
         other_option,
-        rng: rand::rngs::StdRng::seed_from_u64(1).into(),
     }
 }
 
-fn start(world: &World, mode: FeedbackMode) -> AttemptId {
+fn answer_with(world: &World, option: &str) -> AnswerId {
     world
         .db
-        .transaction(|tx| {
-            attempts::start(
-                tx,
-                &SessionStart {
-                    source: SessionSource::Collection {
-                        collection_id: "c1".into(),
-                    },
-                    feedback_mode: mode,
-                },
-                T0,
-                &mut *world.rng.borrow_mut(),
-            )
-        })
+        .with(|conn| answers::answer(conn, &world.question_id, option, T0))
         .unwrap()
         .id
-}
-
-fn answer_with(world: &World, attempt: &AttemptId, option: &str) {
-    world
-        .db
-        .transaction(|tx| answer_question(tx, attempt, 0, Some(option), T0))
-        .unwrap();
 }
 
 fn calls(world: &World) -> usize {
@@ -137,74 +104,37 @@ fn calls(world: &World) -> usize {
         .unwrap_or(0)
 }
 
-fn ask_it(world: &World, attempt: &AttemptId) -> AppResult<RecheckView> {
+fn ask_it(world: &World, answer: &AnswerId) -> AppResult<RecheckView> {
     ask_recheck(
         &world.db,
         &world.secrets,
         &world.clis,
         &world.jobs,
-        attempt,
-        0,
+        answer,
         &CancelToken::new(),
     )
 }
 
-fn confirm(world: &World, attempt: &AttemptId) -> AppResult<attempts::AttemptView> {
+fn confirm(world: &World, answer: &AnswerId) -> AppResult<AnswerResult> {
     world
         .db
-        .transaction(|tx| apply(tx, &world.jobs, attempt, 0, T1))
+        .transaction(|tx| apply(tx, &world.jobs, answer, T1))
 }
 
-fn answered_attempt(world: &World) -> AttemptId {
-    let attempt = start(world, FeedbackMode::Study);
-    answer_with(world, &attempt, &world.old_key);
-    attempt
-}
-
-fn finish_attempt(world: &World) -> AttemptId {
-    let attempt = answered_attempt(world);
-    world
-        .db
-        .transaction(|tx| finish(tx, &attempt, 1, T0))
-        .unwrap();
-    attempt
+fn correct_answer(world: &World) -> AnswerId {
+    answer_with(world, &world.old_key)
 }
 
 fn wrong_answer(_old: &str, new: &str) -> Value {
     json!({ "verdict": "wrong", "correctedKey": new, "reasoning": "O art. 5º diz outra coisa.", "sources": ["CF/88, art. 5º"] })
 }
 
-fn outcome_of(world: &World, attempt: &AttemptId) -> Outcome {
-    let view = world.db.with(|conn| attempts::load(conn, attempt)).unwrap();
-    view.questions[0].reveal.as_ref().unwrap().outcome
-}
-
-fn review_interval(world: &World) -> Option<i64> {
-    world
+fn outcome_of(world: &World, answer: &AnswerId) -> Outcome {
+    let result = world
         .db
-        .with(|conn| {
-            Ok(conn
-                .query_row(
-                    "SELECT json_extract(state, '$.intervalDays') FROM review_state",
-                    [],
-                    |r| r.get(0),
-                )
-                .optional()?)
-        })
-        .unwrap()
-}
-
-fn errors_of(world: &World) -> Vec<QuestionId> {
-    world
-        .db
-        .with(|conn| {
-            Ok(crate::learning::latest_results(conn)?
-                .into_iter()
-                .filter(|latest| latest.status == crate::learning::LatestStatus::Wrong)
-                .map(|latest| latest.question_id)
-                .collect())
-        })
-        .unwrap()
+        .with(|conn| answers::revealed(conn, answer))
+        .unwrap();
+    result.reveal.outcome
 }
 
 fn mark_disputed(world: &World) {
@@ -223,23 +153,20 @@ mod flow {
     use super::*;
 
     #[test]
-    fn it_is_refused_before_the_answer_is_revealed() {
-        let mut w = world(wrong_answer);
-        w.clis = ResolvedClis::new(None, None);
-        let attempt = start(&w, FeedbackMode::Exam);
-        answer_with(&w, &attempt, &w.old_key);
-        let error = ask_it(&w, &attempt).unwrap_err();
-        assert!(error.to_string().contains("depois de ver o gabarito"));
-        assert_eq!(calls(&w), 0, "no AI call happens for a hidden question");
+    fn recheck_refuses_an_unknown_answer_before_loading_the_question() {
+        let w = world(wrong_answer);
+        let error = ask_it(&w, &AnswerId::from("nope")).unwrap_err();
+        assert_eq!(error.to_string(), "Resposta não encontrada.");
+        assert_eq!(calls(&w), 0, "no AI call happens for an unknown answer");
     }
 
     #[test]
     fn asking_returns_the_proposal_without_changing_the_key() {
         let w = world(wrong_answer);
-        let attempt = answered_attempt(&w);
+        let answer = correct_answer(&w);
 
         assert_eq!(
-            ask_it(&w, &attempt).unwrap(),
+            ask_it(&w, &answer).unwrap(),
             RecheckView {
                 verdict: RecheckVerdict::Wrong,
                 corrected_key: Some(w.other_option.clone()),
@@ -247,56 +174,30 @@ mod flow {
                 sources: vec!["CF/88, art. 5º".into()],
             }
         );
-        assert_eq!(outcome_of(&w, &attempt), Outcome::Correct);
+        assert_eq!(outcome_of(&w, &answer), Outcome::Correct);
     }
 
     #[test]
-    fn confirming_a_correction_rescores_past_attempts() {
+    fn confirming_a_correction_rescores_past_answers() {
         let w = world(wrong_answer);
-        let first = finish_attempt(&w);
-        let attempt = finish_attempt(&w);
-        assert_eq!(outcome_of(&w, &attempt), Outcome::Correct);
+        let first = correct_answer(&w);
+        let answer = correct_answer(&w);
+        assert_eq!(outcome_of(&w, &answer), Outcome::Correct);
 
-        ask_it(&w, &attempt).unwrap();
-        confirm(&w, &attempt).unwrap();
+        ask_it(&w, &answer).unwrap();
+        confirm(&w, &answer).unwrap();
 
         assert_eq!(outcome_of(&w, &first), Outcome::Wrong);
-        assert_eq!(outcome_of(&w, &attempt), Outcome::Wrong);
-    }
-
-    #[test]
-    fn confirming_a_correction_refreshes_the_review_interval() {
-        let w = world(wrong_answer);
-        // Two hits in a row put the review on the second rung.
-        finish_attempt(&w);
-        let attempt = finish_attempt(&w);
-        assert_eq!(review_interval(&w), Some(3), "two hits move the review up");
-
-        ask_it(&w, &attempt).unwrap();
-        confirm(&w, &attempt).unwrap();
-
-        assert_eq!(review_interval(&w), Some(1), "both answers are now misses");
-    }
-
-    #[test]
-    fn confirming_a_correction_refreshes_the_error_notebook() {
-        let w = world(wrong_answer);
-        let attempt = finish_attempt(&w);
-        assert!(errors_of(&w).is_empty());
-
-        ask_it(&w, &attempt).unwrap();
-        confirm(&w, &attempt).unwrap();
-
-        assert_eq!(errors_of(&w), std::slice::from_ref(&w.question_id));
+        assert_eq!(outcome_of(&w, &answer), Outcome::Wrong);
     }
 
     #[test]
     fn confirming_a_correction_records_the_key_change() {
         let w = world(wrong_answer);
         mark_disputed(&w);
-        let attempt = answered_attempt(&w);
-        ask_it(&w, &attempt).unwrap();
-        confirm(&w, &attempt).unwrap();
+        let answer = correct_answer(&w);
+        ask_it(&w, &answer).unwrap();
+        confirm(&w, &answer).unwrap();
 
         let audit: (String, String, String, String) = w
             .db
@@ -322,9 +223,8 @@ mod flow {
     #[test]
     fn the_recheck_prompt_uses_the_revealed_answer() {
         let w = world(wrong_answer);
-        let attempt = start(&w, FeedbackMode::Study);
-        answer_with(&w, &attempt, &w.old_key);
-        ask_it(&w, &attempt).unwrap();
+        let answer = correct_answer(&w);
+        ask_it(&w, &answer).unwrap();
         let sent = std::fs::read_to_string(w.dir.path().join("stdin.txt")).unwrap();
         assert!(sent.contains("COMENTARIO-ATUAL"));
         let question =
@@ -347,9 +247,9 @@ mod flow {
     fn confirming_a_correction_clears_the_disputed_flag() {
         let w = world(wrong_answer);
         mark_disputed(&w);
-        let attempt = answered_attempt(&w);
-        ask_it(&w, &attempt).unwrap();
-        confirm(&w, &attempt).unwrap();
+        let answer = correct_answer(&w);
+        ask_it(&w, &answer).unwrap();
+        confirm(&w, &answer).unwrap();
         let provenance: String =
             w.db.with(|conn| {
                 Ok(conn.query_row(
@@ -367,13 +267,11 @@ mod flow {
     #[test]
     fn dismissing_a_proposal_leaves_the_key_unchanged() {
         let w = world(wrong_answer);
-        let attempt = start(&w, FeedbackMode::Study);
-        answer_with(&w, &attempt, &w.old_key);
-        ask_it(&w, &attempt).unwrap();
-        w.db.with(|conn| dismiss(conn, &w.jobs, &attempt, 0))
-            .unwrap();
+        let answer = correct_answer(&w);
+        ask_it(&w, &answer).unwrap();
+        w.db.with(|conn| dismiss(conn, &w.jobs, &answer)).unwrap();
         let error =
-            w.db.transaction(|tx| apply(tx, &w.jobs, &attempt, 0, T0))
+            w.db.transaction(|tx| apply(tx, &w.jobs, &answer, T0))
                 .unwrap_err();
         assert!(error.to_string().contains("Peça de novo"));
         let key: String =
@@ -400,9 +298,9 @@ mod flow {
         let w = world(
             |_, _| json!({ "verdict": verdict, "correctedKey": "", "reasoning": "Está ok.", "sources": [] }),
         );
-        let attempt = answered_attempt(&w);
+        let answer = correct_answer(&w);
         assert_eq!(
-            ask_it(&w, &attempt).unwrap(),
+            ask_it(&w, &answer).unwrap(),
             RecheckView {
                 verdict,
                 corrected_key: None,
@@ -410,7 +308,7 @@ mod flow {
                 sources: vec![],
             }
         );
-        let error = confirm(&w, &attempt).unwrap_err();
+        let error = confirm(&w, &answer).unwrap_err();
         assert!(error.to_string().contains("não propõe trocar"));
     }
 
@@ -421,16 +319,15 @@ mod flow {
                 let key = if bad_key == "SAME" { old } else { bad_key };
                 json!({ "verdict": "wrong", "correctedKey": key, "reasoning": "x", "sources": [] })
             });
-            let attempt = start(&w, FeedbackMode::Study);
-            answer_with(&w, &attempt, &w.old_key);
-            let error = ask_it(&w, &attempt).unwrap_err();
+            let answer = correct_answer(&w);
+            let error = ask_it(&w, &answer).unwrap_err();
             assert!(
                 error
                     .to_string()
                     .contains("não indicou uma alternativa válida"),
                 "{bad_key}"
             );
-            assert!(w.jobs.take(&w.question_id).is_none(), "nothing is kept");
+            assert!(w.jobs.take(&answer).is_none(), "nothing is kept");
         }
     }
 
@@ -439,9 +336,8 @@ mod flow {
         let w = world(
             |_, _| json!({ "verdict": "correct", "correctedKey": "", "reasoning": "  ", "sources": [] }),
         );
-        let attempt = start(&w, FeedbackMode::Study);
-        answer_with(&w, &attempt, &w.old_key);
-        assert!(ask_it(&w, &attempt).is_err());
+        let answer = correct_answer(&w);
+        assert!(ask_it(&w, &answer).is_err());
     }
 
     #[test]
@@ -456,10 +352,9 @@ mod flow {
                 "sources": sources
             })
         });
-        let attempt = start(&w, FeedbackMode::Study);
-        answer_with(&w, &attempt, &w.old_key);
+        let answer = correct_answer(&w);
 
-        assert_eq!(ask_it(&w, &attempt).unwrap().sources, sources);
+        assert_eq!(ask_it(&w, &answer).unwrap().sources, sources);
     }
 
     #[test]
@@ -481,20 +376,19 @@ mod flow {
                 "sources": sources
             })
         });
-        let attempt = answered_attempt(&w);
+        let answer = correct_answer(&w);
 
-        let error = ask_it(&w, &attempt).unwrap_err();
+        let error = ask_it(&w, &answer).unwrap_err();
 
         assert!(error.to_string().contains("fontes inválidas"), "{error}");
-        assert!(w.jobs.take(&w.question_id).is_none());
+        assert!(w.jobs.take(&answer).is_none());
     }
 
     #[test]
     fn a_proposal_is_stale_if_the_key_changed_after_it_was_made() {
         let w = world(wrong_answer);
-        let attempt = start(&w, FeedbackMode::Study);
-        answer_with(&w, &attempt, &w.old_key);
-        ask_it(&w, &attempt).unwrap();
+        let answer = correct_answer(&w);
+        ask_it(&w, &answer).unwrap();
         // Someone applied a different change to the same question in the meantime.
         w.db.with(|conn| {
             conn.execute(
@@ -505,7 +399,7 @@ mod flow {
         })
         .unwrap();
         let error =
-            w.db.transaction(|tx| apply(tx, &w.jobs, &attempt, 0, T0))
+            w.db.transaction(|tx| apply(tx, &w.jobs, &answer, T0))
                 .unwrap_err();
         assert!(error.to_string().contains("mudou desde a revisão"));
     }
@@ -513,10 +407,9 @@ mod flow {
     #[test]
     fn confirming_requires_a_proposal_the_backend_made() {
         let w = world(wrong_answer);
-        let attempt = start(&w, FeedbackMode::Study);
-        answer_with(&w, &attempt, &w.old_key);
+        let answer = correct_answer(&w);
         let error =
-            w.db.transaction(|tx| apply(tx, &w.jobs, &attempt, 0, T0))
+            w.db.transaction(|tx| apply(tx, &w.jobs, &answer, T0))
                 .unwrap_err();
         assert!(error.to_string().contains("Peça de novo"));
     }

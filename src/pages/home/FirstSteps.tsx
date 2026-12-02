@@ -11,7 +11,11 @@ const steps: Record<FirstStep, { label: string; href: string; link: string }> = 
   },
   generatePackage: { label: "Gere o primeiro pacote", href: "/gerar", link: "Gerar questões" },
   reviewPackage: { label: "Revise o pacote", href: "/revisar-pacote", link: "Revisar pacote" },
-  finishAttempt: { label: "Resolva a primeira tentativa", href: "/banco", link: "Ir para o Banco" },
+  answerFirstQuestion: {
+    label: "Responda a primeira questão",
+    href: "/banco",
+    link: "Ir para o Banco",
+  },
 };
 
 /**

@@ -37,7 +37,7 @@ use crate::bank::catalog::{self, CollectionDetail, CollectionPage, CollectionQue
 use crate::bank::{self, TopicPath};
 use crate::db::Database;
 use crate::error::{AppError, AppResult, ErrorPayload};
-use crate::ids::{AttemptId, CollectionId, DraftId, QuestionId};
+use crate::ids::{AnswerId, AttemptId, CollectionId, DraftId, QuestionId};
 use crate::metrics::{self, HomeSummary, Performance, PerformanceQuery};
 use crate::migrate::{self, LegacyImportOutcome, LegacyImportStatus};
 use crate::paths::AppPaths;
@@ -114,7 +114,7 @@ pub fn selection_summary(
     db: State<'_, Database>,
     filter: crate::selection::QuestionFilter,
 ) -> AppResult<crate::selection::SelectionSummary> {
-    db.with(|conn| crate::selection::summary(conn, &filter, &crate::clock::now()))
+    db.with(|conn| crate::selection::summary(conn, &filter))
 }
 
 /// Creates a topic ahead of time and returns it with the spelling it was stored under.
@@ -447,6 +447,18 @@ pub fn answer_question(
     choice: String,
 ) -> AppResult<AnswerResult> {
     db.transaction(|tx| answers::answer(tx, &question_id, &choice, &crate::clock::now()))
+}
+
+/// Annuls the question behind an answer: it leaves every score until restored.
+#[tauri::command]
+pub fn annul_answer(db: State<'_, Database>, answer_id: AnswerId) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::annul(tx, &answer_id, &crate::clock::now()))
+}
+
+/// Restores the question behind an answer to every score.
+#[tauri::command]
+pub fn unannul_answer(db: State<'_, Database>, answer_id: AnswerId) -> AppResult<AnswerResult> {
+    db.transaction(|tx| answers::restore(tx, &answer_id, &crate::clock::now()))
 }
 
 /// Sets or clears a question's flag.
@@ -835,8 +847,7 @@ pub async fn pick_attachments<R: Runtime>(app: AppHandle<R>) -> AppResult<Vec<St
 #[tauri::command]
 pub async fn recheck_ask<R: Runtime>(
     app: AppHandle<R>,
-    attempt_id: AttemptId,
-    position: u32,
+    answer_id: AnswerId,
 ) -> AppResult<RecheckView> {
     run_blocking(app, move |app| {
         let db = app.state::<Database>();
@@ -845,22 +856,19 @@ pub async fn recheck_ask<R: Runtime>(
         let catalog = app.state::<CatalogCache>();
         roles::validate_saved_role(&db, &catalog, Role::Recheck)?;
         let clis = resolve_job_clis(&db)?;
-        jobs.run(|cancel| {
-            recheck::ask_recheck(&db, &secrets, &clis, &jobs, &attempt_id, position, cancel)
-        })
+        jobs.run(|cancel| recheck::ask_recheck(&db, &secrets, &clis, &jobs, &answer_id, cancel))
     })
     .await
 }
 
-/// Applies the key the AI proposed, after the user confirmed. Past attempts are re-scored.
+/// Applies the key the AI proposed, after the user confirmed. Past answers are re-scored.
 #[tauri::command]
 pub fn recheck_apply(
     db: State<'_, Database>,
     jobs: State<'_, OnDemand>,
-    attempt_id: AttemptId,
-    position: u32,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| recheck::apply(tx, &jobs, &attempt_id, position, &crate::clock::now()))
+    answer_id: AnswerId,
+) -> AppResult<AnswerResult> {
+    db.transaction(|tx| recheck::apply(tx, &jobs, &answer_id, &crate::clock::now()))
 }
 
 /// Drops the AI's proposal and keeps the current key.
@@ -868,20 +876,18 @@ pub fn recheck_apply(
 pub fn recheck_dismiss(
     db: State<'_, Database>,
     jobs: State<'_, OnDemand>,
-    attempt_id: AttemptId,
-    position: u32,
+    answer_id: AnswerId,
 ) -> AppResult<()> {
-    db.with(|conn| recheck::dismiss(conn, &jobs, &attempt_id, position))
+    db.with(|conn| recheck::dismiss(conn, &jobs, &answer_id))
 }
 
-/// Writes the missing explanation of a revealed question with the AI and returns the attempt.
+/// Writes the missing explanation of a revealed question with the AI and returns the answer.
 /// Waits for the AI.
 #[tauri::command]
 pub async fn explain_ask<R: Runtime>(
     app: AppHandle<R>,
-    attempt_id: AttemptId,
-    position: u32,
-) -> AppResult<AttemptView> {
+    answer_id: AnswerId,
+) -> AppResult<AnswerResult> {
     run_blocking(app, move |app| {
         let db = app.state::<Database>();
         let secrets = app.state::<Secrets>();
@@ -890,15 +896,7 @@ pub async fn explain_ask<R: Runtime>(
         roles::validate_saved_role(&db, &catalog, Role::Explain)?;
         let clis = resolve_job_clis(&db)?;
         jobs.run(|cancel| {
-            explain::ask_explain(
-                &db,
-                &secrets,
-                &clis,
-                &attempt_id,
-                position,
-                cancel,
-                crate::clock::now,
-            )
+            explain::ask_explain(&db, &secrets, &clis, &answer_id, cancel, crate::clock::now)
         })
     })
     .await
@@ -1143,28 +1141,6 @@ mod tests {
         .expect("session starts")
     }
 
-    #[test]
-    fn filter_attempt_ipc_preserves_scalar_ids() {
-        let db = solving_db();
-        let topic_id: crate::ids::TopicId = db
-            .with(|conn| Ok(conn.query_row("SELECT id FROM topics", [], |r| r.get(0))?))
-            .unwrap();
-        let app = MockApp::new(db);
-        let view = app
-            .call(
-                "session_start",
-                json!({ "request": {
-                    "source": { "kind": "filter", "filter": { "topicIds": [topic_id] }, "order": "unseenFirst", "page": { "page": 1, "perPage": 5, "seed": 1 } },
-                    "feedbackMode": "study"
-                } }),
-            )
-            .expect("filter session starts");
-        let source_ref: Value = serde_json::from_str(view["sourceRef"].as_str().unwrap()).unwrap();
-        assert_eq!(source_ref["topicIds"], json!([topic_id]));
-        assert!(view["id"].is_string());
-        assert!(view["questions"][0]["questionId"].is_string());
-    }
-
     /// The question's answer, explanation and references are absent from the JSON.
     fn assert_hidden(question: &Value) {
         assert_eq!(question["reveal"], Value::Null, "{question}");
@@ -1283,20 +1259,18 @@ mod tests {
     }
 
     #[test]
-    fn ai_commands_need_a_revealed_question() {
+    fn ai_commands_refuse_an_unknown_answer() {
         let app = MockApp::new(solving_db());
-        let view = start(&app, "study");
-        let id = view["id"].clone();
         for command in [
             "recheck_ask",
             "recheck_apply",
             "recheck_dismiss",
             "explain_ask",
         ] {
-            let early = app.call(command, json!({ "attemptId": id, "position": 0 }));
+            let early = app.call(command, json!({ "answerId": "nope" }));
             assert_eq!(
                 early,
-                Err(json!({ "message": "Só é possível usar a IA depois de ver o gabarito." })),
+                Err(json!({ "message": "Resposta não encontrada." })),
                 "{command}"
             );
         }
@@ -1349,7 +1323,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let performance = invoke_with(
             "performance",
-            json!({ "query": { "contest": "TRT", "feedbackMode": "study", "utcOffsetMinutes": -180 } }),
+            json!({ "query": { "contest": "TRT", "utcOffsetMinutes": -180 } }),
             db,
         )
         .expect("performance succeeds");

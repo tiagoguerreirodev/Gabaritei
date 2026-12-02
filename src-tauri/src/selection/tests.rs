@@ -3,15 +3,11 @@ use crate::attempts::{FeedbackMode, SourceKind};
 use crate::bank::question::tests::multiple;
 use crate::bank::{TopicPath, import_questions};
 use crate::db::Database;
-use StudyStatus::{Blank, Due, Flagged, Unseen, Wrong};
+use StudyStatus::{Flagged, Unseen, Wrong};
 use rusqlite::params;
-use std::collections::HashSet;
 
-const NOW: &str = "2026-11-10T10:00:00.000Z";
-const TOMORROW: &str = "2026-11-11T10:00:00.000Z";
 const T1: &str = "2026-11-01T10:00:00.000Z";
 const T2: &str = "2026-11-02T10:00:00.000Z";
-const T3: &str = "2026-11-03T10:00:00.000Z";
 const STEM: &str = "ENUNCIADO-";
 const EXPLANATION: &str = "EXPLICACAO-SECRETA";
 
@@ -109,41 +105,48 @@ impl World {
             .unwrap();
     }
 
-    /// An attempt with `(local, choice, flagged)` responses, answered at `at`. `choice` is
-    /// `"right"`, `"wrong"` or `"blank"`.
-    fn attempt(&self, id: &str, at: &str, finished: bool, responses: &[(&str, &str, bool)]) {
-        let rows: Vec<_> = responses
-            .iter()
-            .map(|(local, choice, flagged)| (self.id(local), self.choice(local, choice), *flagged))
-            .collect();
+    /// A standalone answer to `local` at `at`; `kind` is `"right"` or `"wrong"`.
+    fn answer(&self, local: &str, kind: &str, at: &str) {
+        let (id, choice) = (self.id(local), self.choice(local, kind));
         self.db
-            .transaction(|tx| {
-                tx.execute(
-                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at, finished_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![id, SourceKind::Collection, FeedbackMode::Exam, at, finished.then_some(at)],
-                )?;
-                for (position, (question, choice, flagged)) in rows.iter().enumerate() {
-                    tx.execute(
-                        "INSERT INTO responses
-                           (attempt_id, position, question_id, snapshot, choice, flagged, answered_at)
-                         VALUES (?1, ?2, ?3, '{}', ?4, ?5, ?6)",
-                        params![id, position as i64, question, choice, flagged, choice.as_ref().map(|_| at)],
-                    )?;
-                }
-                Ok(())
+            .with(|c| {
+                Ok(c.execute(
+                    "INSERT INTO answers (id, question_id, choice, answered_at)
+                     VALUES (lower(hex(randomblob(16))), ?1, ?2, ?3)",
+                    params![id, choice, at],
+                )?)
             })
             .unwrap();
     }
 
-    fn review_due(&self, local: &str, due_at: &str) {
+    fn flag(&self, local: &str) {
         let id = self.id(local);
         self.db
             .with(|c| {
                 Ok(c.execute(
-                    "INSERT INTO review_state (question_id, due_at, state) VALUES (?1, ?2, '{}')",
-                    params![id, due_at],
+                    "UPDATE questions SET flagged = 1 WHERE id = ?1",
+                    params![id],
                 )?)
+            })
+            .unwrap();
+    }
+
+    /// An unfinished Simulado holding `local`, which also has a wrong standalone answer copy.
+    fn open_exam_holding(&self, local: &str) {
+        let id = self.id(local);
+        self.db
+            .transaction(|tx| {
+                tx.execute(
+                    "INSERT INTO attempts (id, source_kind, feedback_mode, started_at)
+                     VALUES ('open', ?1, ?2, ?3)",
+                    params![SourceKind::Collection, FeedbackMode::Exam, T1],
+                )?;
+                tx.execute(
+                    "INSERT INTO responses (attempt_id, position, question_id, snapshot)
+                     VALUES ('open', 0, ?1, '{}')",
+                    params![id],
+                )?;
+                Ok(())
             })
             .unwrap();
     }
@@ -170,40 +173,11 @@ impl World {
     }
 
     fn summary(&self, filter: &QuestionFilter) -> SelectionSummary {
-        self.summary_at(filter, NOW)
-    }
-
-    fn summary_at(&self, filter: &QuestionFilter, now: &str) -> SelectionSummary {
-        self.db.with(|c| summary(c, filter, now)).unwrap()
+        self.db.with(|c| summary(c, filter)).unwrap()
     }
 
     fn matching(&self, filter: &QuestionFilter) -> u32 {
         self.summary(filter).matching
-    }
-
-    /// The first page of twenty, seed 1.
-    fn pick(&self, filter: &QuestionFilter, order: SessionOrder) -> AppResult<Vec<QuestionId>> {
-        self.pick_page(filter, order, 1, PageSize::Twenty, 1)
-    }
-
-    fn pick_page(
-        &self,
-        filter: &QuestionFilter,
-        order: SessionOrder,
-        page: u32,
-        per_page: PageSize,
-        seed: u32,
-    ) -> AppResult<Vec<QuestionId>> {
-        let request = PageRequest {
-            page,
-            per_page,
-            seed,
-        };
-        self.db.with(|c| pick(c, filter, order, request, NOW))
-    }
-
-    fn ids(&self, locals: &[&str]) -> Vec<QuestionId> {
-        locals.iter().map(|l| self.id(l)).collect()
     }
 }
 
@@ -255,12 +229,8 @@ fn statuses_combine_with_or_and_topics_with_and() {
         ("unseen_a", &[("Direito", "A")]),
         ("wrong_b", &[("Direito", "B")]),
     ]);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("wrong_a", "wrong", false), ("wrong_b", "wrong", false)],
-    );
+    world.answer("wrong_a", "wrong", T1);
+    world.answer("wrong_b", "wrong", T1);
     let in_a = |statuses: &[StudyStatus]| QuestionFilter {
         topic_ids: vec![world.topic("A")],
         statuses: statuses.to_vec(),
@@ -272,65 +242,62 @@ fn statuses_combine_with_or_and_topics_with_and() {
 }
 
 #[test]
-fn a_later_blank_keeps_an_earlier_wrong_answer_wrong() {
-    let world = simple(&["q1"]);
-    world.attempt("a1", T1, true, &[("q1", "wrong", false)]);
-    world.attempt("a2", T2, true, &[("q1", "blank", false)]);
+fn wrong_means_the_latest_answer_is_wrong() {
+    let world = simple(&["q1", "q2", "q3"]);
+    world.answer("q1", "wrong", T1);
+    world.answer("q1", "right", T2);
+    world.answer("q2", "right", T1);
+    world.answer("q2", "wrong", T2);
+    world.answer("q3", "wrong", T1);
 
-    assert_eq!(world.matching(&statuses(&[Wrong])), 1);
-    assert_eq!(world.matching(&statuses(&[Blank])), 0);
+    let wrong = world
+        .db
+        .with(|c| load_candidates(c, &statuses(&[Wrong])))
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.has_status(&statuses(&[Wrong])))
+        .count();
+
+    assert_eq!(wrong, 2);
 }
 
 #[test]
-fn due_uses_now() {
-    let world = simple(&["q1"]);
-    world.review_due("q1", "2026-11-10T20:00:00.000Z");
-
-    assert_eq!(world.summary_at(&statuses(&[Due]), NOW).matching, 0);
-    assert_eq!(world.summary_at(&statuses(&[Due]), TOMORROW).matching, 1);
-}
-
-#[test]
-fn flagged_reads_the_latest_attempt() {
+fn never_means_no_answer() {
     let world = simple(&["q1", "q2"]);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("q1", "right", true), ("q2", "right", true)],
-    );
-    world.attempt("a2", T2, true, &[("q1", "right", false)]);
+    world.answer("q1", "right", T1);
+
+    assert_eq!(world.matching(&statuses(&[Unseen])), 1);
+}
+
+#[test]
+fn flagged_reads_the_question_flag() {
+    let world = simple(&["q1", "q2"]);
+    world.flag("q1");
 
     assert_eq!(world.matching(&statuses(&[Flagged])), 1);
 }
 
 #[test]
-fn collection_and_attempt_limit_the_set() {
+fn a_wrong_answer_to_a_question_in_an_open_exam_is_not_wrong_yet() {
+    let world = simple(&["q1", "q2"]);
+    world.answer("q1", "wrong", T1);
+    world.answer("q2", "wrong", T1);
+    world.open_exam_holding("q1");
+
+    assert_eq!(world.matching(&statuses(&[Wrong])), 1);
+}
+
+#[test]
+fn collection_limits_the_set() {
     let world = simple(&["q1", "q2", "q3"]);
     world.collection("c1", &["q1", "q2"]);
-    world.attempt("a1", T1, true, &[("q3", "right", false)]);
 
     let in_collection = QuestionFilter {
         collection_id: Some("c1".into()),
         ..QuestionFilter::default()
     };
-    let in_attempt = QuestionFilter {
-        attempt_id: Some("a1".into()),
-        ..QuestionFilter::default()
-    };
 
     assert_eq!(world.matching(&in_collection), 2);
-    assert_eq!(world.matching(&in_attempt), 1);
-}
-
-#[test]
-fn counts_held_questions_separately() {
-    let world = simple(&["q1", "q2"]);
-    world.attempt("open", T1, false, &[("q1", "blank", false)]);
-
-    let summary = world.summary(&QuestionFilter::default());
-
-    assert_eq!((summary.matching, summary.in_open_attempt), (2, 1));
 }
 
 fn status_counts(summary: &SelectionSummary) -> Vec<(StudyStatus, u32)> {
@@ -344,19 +311,15 @@ fn status_counts(summary: &SelectionSummary) -> Vec<(StudyStatus, u32)> {
 #[test]
 fn status_counts_ignore_the_status_filter() {
     let world = simple(&["q1", "q2", "q3"]);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("q1", "wrong", false), ("q2", "blank", false)],
-    );
+    world.answer("q1", "wrong", T1);
+    world.answer("q2", "right", T1);
 
     let summary = world.summary(&statuses(&[Wrong]));
 
     assert_eq!(summary.matching, 1);
     assert_eq!(
         status_counts(&summary),
-        [(Unseen, 2), (Wrong, 1), (Blank, 1), (Due, 0), (Flagged, 0)]
+        [(Unseen, 1), (Wrong, 1), (Flagged, 0)]
     );
 }
 
@@ -443,21 +406,6 @@ fn areas_follow_the_whole_filter_in_portuguese_order() {
 }
 
 #[test]
-fn orders_follow_the_statuses() {
-    use SessionOrder::*;
-
-    assert_eq!(SessionOrder::allowed_for(&[]), [UnseenFirst, Random]);
-    assert_eq!(
-        SessionOrder::allowed_for(&[Due]),
-        [UnseenFirst, Random, DueFirst]
-    );
-    assert_eq!(
-        SessionOrder::allowed_for(&[Blank]),
-        [UnseenFirst, Random, RecentErrorsFirst]
-    );
-}
-
-#[test]
 fn the_summary_has_no_question_text() {
     let world = simple(&["q1"]);
 
@@ -466,316 +414,4 @@ fn the_summary_has_no_question_text() {
     for secret in [STEM, EXPLANATION, "Alfa", "Beta"] {
         assert!(!json.contains(secret), "{secret} leaked into {json}");
     }
-}
-
-#[test]
-fn unseen_first_puts_never_answered_first() {
-    let world = simple(&["old", "recent", "never"]);
-    world.attempt("a1", T1, true, &[("old", "right", false)]);
-    world.attempt("a2", T3, true, &[("recent", "right", false)]);
-
-    let picked = world
-        .pick(&QuestionFilter::default(), SessionOrder::UnseenFirst)
-        .unwrap();
-
-    assert_eq!(picked, world.ids(&["never", "old", "recent"]));
-}
-
-#[test]
-fn due_first_needs_the_due_status() {
-    let world = simple(&["q1"]);
-
-    let refused = world.pick(&statuses(&[Wrong]), SessionOrder::DueFirst);
-
-    assert_eq!(
-        refused.unwrap_err().detail(),
-        "A ordem Revisões primeiro exige o status Revisão vencida."
-    );
-}
-
-#[test]
-fn recent_errors_first_needs_an_error_status() {
-    let world = simple(&["q1"]);
-
-    let refused = world.pick(&statuses(&[Due]), SessionOrder::RecentErrorsFirst);
-
-    assert_eq!(
-        refused.unwrap_err().detail(),
-        "A ordem Mais recentes primeiro exige o status Erradas ou Em branco."
-    );
-}
-
-#[test]
-fn recent_errors_first_puts_the_newest_error_first() {
-    let world = simple(&["old", "new", "ok"]);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("old", "wrong", false), ("ok", "right", false)],
-    );
-    world.attempt("a2", T2, true, &[("new", "blank", false)]);
-
-    let picked = world
-        .pick(&statuses(&[Wrong, Blank]), SessionOrder::RecentErrorsFirst)
-        .unwrap();
-
-    assert_eq!(picked, world.ids(&["new", "old"]));
-}
-
-#[test]
-fn due_or_wrong_questions_are_all_picked_with_due_first() {
-    let world = simple(&["due_late", "due_early", "wrong_old", "wrong_new", "fine"]);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("wrong_old", "wrong", false), ("fine", "right", false)],
-    );
-    world.attempt("a2", T2, true, &[("wrong_new", "wrong", false)]);
-    world.review_due("due_late", "2026-11-09T10:00:00.000Z");
-    world.review_due("due_early", "2026-11-05T10:00:00.000Z");
-
-    let picked = world
-        .pick(&statuses(&[Due, Wrong]), SessionOrder::DueFirst)
-        .unwrap();
-
-    assert_eq!(
-        picked,
-        world.ids(&["due_early", "due_late", "wrong_new", "wrong_old"])
-    );
-}
-
-#[test]
-fn a_question_both_due_and_wrong_is_picked_once() {
-    let world = simple(&["both", "wrong_only"]);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("both", "wrong", false), ("wrong_only", "wrong", false)],
-    );
-    world.review_due("both", "2026-11-05T10:00:00.000Z");
-
-    let picked = world
-        .pick(&statuses(&[Due, Wrong]), SessionOrder::DueFirst)
-        .unwrap();
-
-    assert_eq!(picked, world.ids(&["both", "wrong_only"]));
-}
-
-#[test]
-fn held_questions_are_left_out() {
-    let world = simple(&["q1", "q2"]);
-    world.attempt("open", T1, false, &[("q1", "blank", false)]);
-
-    let picked = world
-        .pick(&QuestionFilter::default(), SessionOrder::Random)
-        .unwrap();
-
-    assert_eq!(picked, world.ids(&["q2"]));
-}
-
-fn many(count: usize) -> World {
-    let names: Vec<String> = (0..count).map(|i| format!("q{i:02}")).collect();
-    simple(&names.iter().map(String::as_str).collect::<Vec<_>>())
-}
-
-const ALL_ORDERS: [SessionOrder; 2] = [SessionOrder::UnseenFirst, SessionOrder::Random];
-
-#[test]
-fn page_two_starts_after_the_first_page() {
-    let world = many(12);
-    let filter = QuestionFilter::default();
-
-    let first = world
-        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Five, 7)
-        .unwrap();
-    let second = world
-        .pick_page(&filter, SessionOrder::Random, 2, PageSize::Five, 7)
-        .unwrap();
-    let all = world
-        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 7)
-        .unwrap();
-
-    assert_eq!(first, all[..5]);
-    assert_eq!(second, all[5..10]);
-}
-
-#[test]
-fn the_last_page_holds_the_rest() {
-    let world = many(12);
-
-    let last = world
-        .pick_page(
-            &QuestionFilter::default(),
-            SessionOrder::Random,
-            3,
-            PageSize::Five,
-            7,
-        )
-        .unwrap();
-
-    assert_eq!(last.len(), 2);
-}
-
-#[test]
-fn pages_never_overlap_and_cover_everything_in_every_order() {
-    let world = many(12);
-    world.attempt(
-        "a1",
-        T1,
-        true,
-        &[("q00", "right", false), ("q01", "wrong", false)],
-    );
-    for order in ALL_ORDERS {
-        let pages: Vec<Vec<QuestionId>> = (1..=3)
-            .map(|page| {
-                world
-                    .pick_page(&QuestionFilter::default(), order, page, PageSize::Five, 3)
-                    .unwrap()
-            })
-            .collect();
-
-        let distinct: HashSet<&QuestionId> = pages.iter().flatten().collect();
-        assert_eq!(distinct.len(), 12, "{order:?}");
-    }
-}
-
-#[test]
-fn the_same_seed_gives_the_same_pages_and_another_seed_a_different_order() {
-    let world = many(12);
-    let page = |seed| {
-        world
-            .pick_page(
-                &QuestionFilter::default(),
-                SessionOrder::Random,
-                1,
-                PageSize::Ten,
-                seed,
-            )
-            .unwrap()
-    };
-
-    assert_eq!(page(1), page(1));
-    assert_ne!(page(1), page(2));
-}
-
-#[test]
-fn a_page_past_the_end_is_refused() {
-    let world = many(12);
-
-    for page in [0, 4] {
-        let refused = world.pick_page(
-            &QuestionFilter::default(),
-            SessionOrder::Random,
-            page,
-            PageSize::Five,
-            1,
-        );
-
-        assert!(
-            refused
-                .unwrap_err()
-                .detail()
-                .starts_with(&format!("A página {page} não existe")),
-        );
-    }
-}
-
-#[test]
-fn the_first_page_of_nothing_is_empty() {
-    let world = simple(&["q1"]);
-    world.annul("q1");
-
-    assert_eq!(
-        world
-            .pick(&QuestionFilter::default(), SessionOrder::Random)
-            .unwrap(),
-        []
-    );
-}
-
-#[test]
-fn the_summary_counts_pages_of_the_free_questions() {
-    let world = many(12);
-    world.attempt("open", T1, false, &[("q00", "blank", false)]);
-
-    let pages = world.summary(&QuestionFilter::default()).pages_by_size;
-
-    assert_eq!(
-        pages,
-        [
-            PageCount {
-                per_page: PageSize::Five,
-                pages: 3
-            },
-            PageCount {
-                per_page: PageSize::Ten,
-                pages: 2
-            },
-            PageCount {
-                per_page: PageSize::Twenty,
-                pages: 1
-            },
-        ]
-    );
-}
-
-#[test]
-fn only_five_ten_and_twenty_are_page_sizes() {
-    assert_eq!(PageSize::try_from(10), Ok(PageSize::Ten));
-    assert!(PageSize::try_from(7).is_err());
-    assert!(serde_json::from_str::<PageRequest>(r#"{"page":1,"perPage":7,"seed":1}"#).is_err());
-}
-
-#[test]
-fn pages_never_overlap_with_the_orders_that_need_history() {
-    let world = many(12);
-    let wrong: Vec<(&str, &str, bool)> = ["q00", "q01", "q02", "q03", "q04", "q05", "q06"]
-        .iter()
-        .map(|name| (*name, "wrong", false))
-        .collect();
-    world.attempt("a1", T1, true, &wrong);
-    world.review_due("q00", "2026-11-05T10:00:00.000Z");
-    world.review_due("q09", "2026-11-06T10:00:00.000Z");
-    let cases = [
-        (statuses(&[Due, Wrong]), SessionOrder::DueFirst, 8),
-        (
-            statuses(&[Wrong, Blank]),
-            SessionOrder::RecentErrorsFirst,
-            7,
-        ),
-    ];
-
-    for (filter, order, total) in cases {
-        let pages: Vec<QuestionId> = (1..=2)
-            .flat_map(|page| {
-                world
-                    .pick_page(&filter, order, page, PageSize::Five, 3)
-                    .unwrap()
-            })
-            .collect();
-
-        let distinct: HashSet<&QuestionId> = pages.iter().collect();
-        assert_eq!((pages.len(), distinct.len()), (total, total), "{order:?}");
-    }
-}
-
-#[test]
-fn an_open_attempt_does_not_change_the_order_of_the_other_questions() {
-    let world = many(12);
-    let filter = QuestionFilter::default();
-    let before = world
-        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 5)
-        .unwrap();
-    world.attempt("open", T1, false, &[("q05", "blank", false)]);
-    let held = world.id("q05");
-
-    let after = world
-        .pick_page(&filter, SessionOrder::Random, 1, PageSize::Twenty, 5)
-        .unwrap();
-
-    let expected: Vec<QuestionId> = before.into_iter().filter(|id| *id != held).collect();
-    assert_eq!(after, expected);
 }

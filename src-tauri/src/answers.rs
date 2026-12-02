@@ -18,7 +18,7 @@ use crate::bank::QuestionOption;
 use crate::error::{AppError, AppResult};
 use crate::ids::{AnswerId, QuestionId};
 
-pub(crate) use scoring::{ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
+pub(crate) use scoring::{ANSWER_TIME_SQL, ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
 pub use scoring::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Score, outcome};
 
 /// Key, explanation and result of a revealed question.
@@ -58,11 +58,7 @@ pub fn answer(
     if !options.iter().any(|option| option.id == choice) {
         return Err(AppError::Invalid("Alternativa inválida.".into()));
     }
-    if in_open_exam(conn, question_id)? {
-        return Err(AppError::Invalid(
-            "Esta questão está em um simulado em andamento. Responda por lá.".into(),
-        ));
-    }
+    ensure_not_in_open_exam(conn, question_id)?;
     let id: AnswerId = crate::ids::generate(&mut rand::rng());
     conn.execute(
         "INSERT INTO answers (id, question_id, choice, answered_at) VALUES (?1, ?2, ?3, ?4)",
@@ -113,6 +109,16 @@ pub fn revealed(conn: &Connection, id: &AnswerId) -> AppResult<AnswerResult> {
     })
 }
 
+/// Removes the answered question from every score until it is restored.
+pub fn annul(conn: &Connection, id: &AnswerId, now: &str) -> AppResult<AnswerResult> {
+    set_annulled(conn, id, true, now)
+}
+
+/// Puts an annulled question back into every score.
+pub fn restore(conn: &Connection, id: &AnswerId, now: &str) -> AppResult<AnswerResult> {
+    set_annulled(conn, id, false, now)
+}
+
 /// Sets or clears a question's flag.
 pub fn set_flag(conn: &Connection, question_id: &QuestionId, flagged: bool) -> AppResult<()> {
     let changed = conn.execute(
@@ -121,6 +127,32 @@ pub fn set_flag(conn: &Connection, question_id: &QuestionId, flagged: bool) -> A
     )?;
     if changed == 0 {
         return Err(question_not_found());
+    }
+    Ok(())
+}
+
+/// Annulling is allowed only for a question the user has answered, so the answer must exist.
+fn set_annulled(
+    conn: &Connection,
+    id: &AnswerId,
+    annulled: bool,
+    now: &str,
+) -> AppResult<AnswerResult> {
+    let answered = revealed(conn, id)?;
+    ensure_not_in_open_exam(conn, &answered.question_id)?;
+    conn.execute(
+        "UPDATE questions SET annulled = ?2, updated_at = ?3 WHERE id = ?1",
+        params![answered.question_id, annulled, now],
+    )?;
+    crate::learning::refresh_question(conn, &answered.question_id)?;
+    revealed(conn, id)
+}
+
+fn ensure_not_in_open_exam(conn: &Connection, question_id: &QuestionId) -> AppResult<()> {
+    if in_open_exam(conn, question_id)? {
+        return Err(AppError::Invalid(
+            "Esta questão está em um simulado em andamento. Responda por lá.".into(),
+        ));
     }
     Ok(())
 }

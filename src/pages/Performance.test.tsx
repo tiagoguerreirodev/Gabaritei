@@ -212,19 +212,16 @@ describe("Desempenho", () => {
     expect(queries[0]).toEqual({
       contest: null,
       board: null,
-      feedbackMode: null,
       utcOffsetMinutes: -new Date().getTimezoneOffset(),
     });
 
     await user.selectOptions(screen.getByLabelText("Concurso"), "TRT");
     await user.selectOptions(screen.getByLabelText("Banca"), "FGV");
-    await user.selectOptions(screen.getByLabelText("Modo"), "Simulado");
 
-    await waitFor(() => expect(queries).toHaveLength(4));
+    await waitFor(() => expect(queries).toHaveLength(3));
     expect(queries.at(-1)).toMatchObject({
       contest: "TRT",
       board: "FGV",
-      feedbackMode: "exam",
     });
   });
 

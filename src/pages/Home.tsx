@@ -5,18 +5,14 @@ import type { GroupStats } from "../bindings/GroupStats";
 import LegacyImport from "../components/LegacyImport";
 import MasteryBar from "../components/MasteryBar";
 import { Loading, ResourceView } from "../components/states";
-import { achievementBand, formatDate, formatNumber, formatPercent, questionCount } from "../format";
-import { modeLabel } from "../labels";
-import { openAttempt } from "../navigation";
-import { bancoPath } from "./bank/filterUrl";
-import { presets } from "./bank/presets";
+import { achievementBand, formatNumber, formatPercent, questionCount } from "../format";
 import FirstSteps from "./home/FirstSteps";
 import TodayCard from "./home/TodayCard";
 import { todayAction } from "./home/todayAction";
 
 /**
- * Início, the day's dashboard: the first-use checklist until it's complete, one main action, a compact strip of numbers, then the
- * waiting items, achievement per area and the other open attempts.
+ * Início, the day's dashboard: the first-use checklist until it's complete, one main action, a
+ * compact strip of numbers, then what waits for the user and achievement per area.
  */
 export default function Home() {
   const [status] = createResource(() => api.legacyImportStatus());
@@ -41,7 +37,6 @@ export default function Home() {
       >
         {(summary) => {
           const evaluated = () => summary().overall.score.evaluated > 0;
-          const otherAttempts = () => summary().activeAttempts.slice(1);
           return (
             <>
               <FirstSteps steps={summary().firstSteps} />
@@ -52,22 +47,10 @@ export default function Home() {
                 <SummaryStrip stats={summary().overall} />
               </Show>
 
-              <Show when={summary().dueReviews > 0 || summary().draftsWaiting > 0}>
+              <Show when={summary().draftsWaiting > 0}>
                 <section class="card card-wide" aria-labelledby="waiting-title">
                   <h2 id="waiting-title">Aguardando você</h2>
                   <ul class="item-list">
-                    <Show when={summary().dueReviews > 0}>
-                      <li>
-                        <A href={bancoPath(presets.reviews)}>Revisões pendentes</A>
-                        <strong>{formatNumber(summary().dueReviews)}</strong>
-                        <Show when={summary().dueInOpenAttempt > 0}>
-                          <span class="muted">
-                            {" "}
-                            · {formatNumber(summary().dueInOpenAttempt)} em tentativa aberta
-                          </span>
-                        </Show>
-                      </li>
-                    </Show>
                     <Show when={summary().draftsWaiting > 0}>
                       <li>
                         <A href="/revisar-pacote">Pacotes para revisar</A>
@@ -91,35 +74,6 @@ export default function Home() {
                     </For>
                   </ul>
                   <A href="/desempenho">Ver desempenho completo</A>
-                </section>
-              </Show>
-              <Show when={otherAttempts().length > 0}>
-                <section class="card card-wide" aria-labelledby="active-title">
-                  <h2 id="active-title">Outras tentativas em andamento</h2>
-                  <ul class="item-list is-ruled">
-                    <For each={otherAttempts()}>
-                      {(attempt) => (
-                        <li>
-                          <div>
-                            <span class="item-title">{attempt.title}</span>
-                            <span class="muted">
-                              {modeLabel[attempt.feedbackMode]} · {formatNumber(attempt.answered)}{" "}
-                              de {formatNumber(attempt.total)} respondidas · iniciada em{" "}
-                              {formatDate(attempt.startedAt)}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            class="btn"
-                            aria-label={`Continuar ${attempt.title}`}
-                            onClick={() => openAttempt(attempt.id)}
-                          >
-                            Continuar
-                          </button>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
                 </section>
               </Show>
             </>

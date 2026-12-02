@@ -1,6 +1,5 @@
 import { For, Show, createResource } from "solid-js";
 import { api } from "../../api";
-import type { AttemptId } from "../../bindings/AttemptId";
 import type { CollectionId } from "../../bindings/CollectionId";
 import type { StudyStatus } from "../../bindings/StudyStatus";
 import type { TopicTree } from "../../bindings/TopicTree";
@@ -14,23 +13,16 @@ export default function ActiveFilters(props: {
   scope: TopicScope;
   statuses: StudyStatus[];
   collectionId: CollectionId | null;
-  attemptId: AttemptId | null;
   onScope: (scope: TopicScope) => void;
   onStatuses: (statuses: StudyStatus[]) => void;
   onCollection: (id: CollectionId | null) => void;
-  onClearAttempt: () => void;
   onClear: () => void;
 }) {
   const [collection] = createResource(
     () => props.collectionId,
     (id) => api.collection(id),
   );
-  const [attempt] = createResource(
-    () => props.attemptId,
-    (id) => api.attempt(id),
-  );
   const collectionTitle = () => (collection.error ? "Caderno" : (collection()?.title ?? "…"));
-  const attemptTitle = () => (attempt.error ? "uma tentativa" : (attempt()?.title ?? "…"));
   const topicName = (id: number) =>
     props.tree.areas
       .flatMap((area) => area.matters.flatMap((matter) => matter.topics))
@@ -86,13 +78,6 @@ export default function ActiveFilters(props: {
             text={collectionTitle()}
             removeLabel="Remover caderno"
             onRemove={() => props.onCollection(null)}
-          />
-        </Show>
-        <Show when={props.attemptId}>
-          <Chip
-            text={`Questões de: ${attemptTitle()}`}
-            removeLabel="Remover tentativa"
-            onRemove={props.onClearAttempt}
           />
         </Show>
       </div>

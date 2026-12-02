@@ -69,6 +69,7 @@ export default function useCardShortcuts(actions: CardShortcutActions) {
     if (!actions.active() || event.defaultPrevented) return;
     if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      if (!shortcutsEnabled()) return;
       event.preventDefault();
       actions.move(event.key === "ArrowLeft" ? -1 : 1);
       return;

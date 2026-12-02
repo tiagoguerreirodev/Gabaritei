@@ -96,6 +96,13 @@ describe("Modo foco", () => {
     expect(visibleStems().map((stem) => stem.textContent)).toEqual(["Enunciado q2"]);
   });
 
+  it("foco removes the filter panel", async () => {
+    backend();
+    renderBank("#/?foco=1");
+    await screen.findByText("Questão 1 de 40");
+    expect(screen.queryByRole("form", { name: "Filtros" })).toBeNull();
+  });
+
   it("Próxima past the last item loads the next page", async () => {
     const calls = backend();
     renderBank("#/?foco=1");

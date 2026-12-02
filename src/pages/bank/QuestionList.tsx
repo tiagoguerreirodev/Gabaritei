@@ -49,13 +49,16 @@ export default function QuestionList(props: {
 
   /** Foco: the question on screen, as an index into the page. */
   const [position, setPosition] = createSignal(0);
+  /** The page number of the items on screen; `page()` already moves while the next one loads. */
+  const [shownPage, setShownPage] = createSignal(1);
   /** Set when Anterior crosses to the previous page, which then opens at its last question. */
   let landOnLast = false;
   // A page that arrives opens at its first question, or its last one when walking backwards.
   createComputed(
-    on(current, (page) => {
-      if (!page) return;
-      setPosition(landOnLast ? Math.max(0, page.items.length - 1) : 0);
+    on(current, (arrived) => {
+      if (!arrived) return;
+      setShownPage(page());
+      setPosition(landOnLast ? Math.max(0, arrived.items.length - 1) : 0);
       landOnLast = false;
     }),
   );
@@ -171,7 +174,7 @@ export default function QuestionList(props: {
                   Anterior
                 </button>
                 <span class="question-pager-text" aria-live="polite">
-                  Questão {(page() - 1) * PAGE_SIZE + position() + 1} de {loaded().total}
+                  Questão {(shownPage() - 1) * PAGE_SIZE + position() + 1} de {loaded().total}
                 </span>
                 <button
                   type="button"

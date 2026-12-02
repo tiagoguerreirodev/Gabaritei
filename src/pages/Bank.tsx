@@ -120,42 +120,45 @@ export default function Bank() {
               </For>
             </div>
             <div class="bank-layout">
-              <form
-                class="card filter-panel"
-                hidden={focus()}
-                aria-label="Filtros"
-                onSubmit={(e) => e.preventDefault()}
-              >
-                <StatusFilter
-                  counts={currentSummary()?.byStatus ?? []}
-                  selected={state().filter.statuses}
-                  onChange={(statuses) => updateFilter({ statuses })}
-                />
-                <div class="filter-selects">
-                  <TopicMenus
-                    tree={loaded()}
-                    counts={currentSummary() ?? { areaChoices: [], matterChoices: [], byTopic: [] }}
-                    scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
-                    onChange={(chosen) => updateScope(loaded(), chosen)}
+              <Show when={!focus()}>
+                <form
+                  class="card filter-panel"
+                  aria-label="Filtros"
+                  onSubmit={(e) => e.preventDefault()}
+                >
+                  <StatusFilter
+                    counts={currentSummary()?.byStatus ?? []}
+                    selected={state().filter.statuses}
+                    onChange={(statuses) => updateFilter({ statuses })}
                   />
-                  <CollectionMenu
-                    collectionId={state().filter.collectionId}
-                    onChange={(collectionId) => updateFilter({ collectionId })}
-                  />
-                </div>
-                <Show when={filtering()}>
-                  <ActiveFilters
-                    tree={loaded()}
-                    scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
-                    statuses={state().filter.statuses}
-                    collectionId={state().filter.collectionId}
-                    onScope={(chosen) => updateScope(loaded(), chosen)}
-                    onStatuses={(statuses) => updateFilter({ statuses })}
-                    onCollection={(collectionId) => updateFilter({ collectionId })}
-                    onClear={clearFilters}
-                  />
-                </Show>
-              </form>
+                  <div class="filter-selects">
+                    <TopicMenus
+                      tree={loaded()}
+                      counts={
+                        currentSummary() ?? { areaChoices: [], matterChoices: [], byTopic: [] }
+                      }
+                      scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
+                      onChange={(chosen) => updateScope(loaded(), chosen)}
+                    />
+                    <CollectionMenu
+                      collectionId={state().filter.collectionId}
+                      onChange={(collectionId) => updateFilter({ collectionId })}
+                    />
+                  </div>
+                  <Show when={filtering()}>
+                    <ActiveFilters
+                      tree={loaded()}
+                      scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
+                      statuses={state().filter.statuses}
+                      collectionId={state().filter.collectionId}
+                      onScope={(chosen) => updateScope(loaded(), chosen)}
+                      onStatuses={(statuses) => updateFilter({ statuses })}
+                      onCollection={(collectionId) => updateFilter({ collectionId })}
+                      onClear={clearFilters}
+                    />
+                  </Show>
+                </form>
+              </Show>
               <Show when={!focus()}>
                 <ResourceView
                   value={currentSummary()}

@@ -45,6 +45,14 @@ function backend() {
       const { questionId, choice } = args as { questionId: string; choice: string };
       return answered(questionId, choice);
     }
+    if (command === "annul_answer" || command === "unannul_answer") {
+      const annulled = command === "annul_answer";
+      const base = answered("q1", "a");
+      return {
+        ...base,
+        reveal: { ...base.reveal, annulled, outcome: annulled ? "annulled" : "wrong" },
+      };
+    }
     return null;
   });
   return calls;
@@ -191,5 +199,34 @@ describe("QuestionCard", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("Anular calls annulAnswer and shows the annulled state; Restaurar undoes it", async () => {
+    const calls = backend();
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+    await user.click(screen.getByRole("button", { name: "Responder" }));
+    await screen.findByText("Porque sim.");
+
+    await user.click(screen.getByRole("button", { name: "Anular" }));
+
+    expect(calls.at(-1)).toEqual({ command: "annul_answer", args: { answerId: "answer-1" } });
+    expect(await screen.findByText(/anulada/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Restaurar" }));
+
+    expect(calls.at(-1)).toEqual({ command: "unannul_answer", args: { answerId: "answer-1" } });
+    expect(await screen.findByText(/Você errou\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anular" })).toBeInTheDocument();
+  });
+
+  it("Anular is not offered before answering", async () => {
+    backend();
+    const user = userEvent.setup();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+    await user.click(screen.getByRole("button", { name: /Primeira opção/ }));
+
+    expect(screen.queryByRole("button", { name: "Anular" })).not.toBeInTheDocument();
   });
 });

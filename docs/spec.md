@@ -89,6 +89,7 @@ All UI text is in Portuguese. There are no accounts and no server.
 
 ### 3.3 Solving (*Resolver*)
 - Solving happens in Banco, with no sessions, attempts or feedback modes (decisions 13 and 16; part 2 of the redesign, [`2026-12-01-banco-solving-design.md`](superpowers/specs/2026-12-01-banco-solving-design.md)). Each answer is a standalone record: question, chosen option and time. A question can be answered again; every answer is kept.
+- **Modo foco** (Banco, `foco=1` in the URL) shows one question at a time with *Anterior* and *Próxima*, which cross pages, and hides the sidebar. Turning it off returns to the list at the same question. Keyboard shortcuts exist **only in Foco** (owner, 2026-12-01): `A`–`E` (`C`/`E` in Certo/Errado) mark an option, `Enter` answers, `X` then a letter eliminates, `F` flags, `←`/`→` move between questions. In the list, letter keys do nothing.
 - **Carried over:** eliminating options (unsaved UI state) and flags (per question).
 - **After a question is answered:**
   - The key, explanation and references are revealed. They never reach the frontend before an answer to that question has been recorded (rule 1).

@@ -5,6 +5,8 @@ import type { QuestionFilter } from "../bindings/QuestionFilter";
 import type { TopicTree } from "../bindings/TopicTree";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
+import QuestionList from "./bank/QuestionList";
+import ReadOnlyQuestionCard from "./bank/ReadOnlyQuestionCard";
 import ResultPanel from "./bank/ResultPanel";
 import ActiveFilters from "./bank/ActiveFilters";
 import CollectionMenu from "./bank/CollectionMenu";
@@ -149,28 +151,19 @@ export default function Bank() {
                 onRetry={() => refetchSummary()}
                 placeholder={<Loading label="Contando questões…" />}
               >
-                {(loadedSummary) => (
-                  <Show
-                    when={loadedSummary().matching > 0}
-                    fallback={
-                      <div class="card">
-                        <EmptyState
-                          title="Nenhuma questão com estes filtros."
-                          action={
-                            <Show when={filtering()}>
-                              <button type="button" class="btn" onClick={clearFilters}>
-                                Limpar filtros
-                              </button>
-                            </Show>
-                          }
-                        />
-                      </div>
-                    }
-                  >
-                    <ResultPanel summary={loadedSummary()} />
-                  </Show>
-                )}
+                {(loadedSummary) => <ResultPanel summary={loadedSummary()} />}
               </ResourceView>
+              <Show when={backendFilter()}>
+                {(filter) => (
+                  <QuestionList
+                    filter={filter()}
+                    onClearFilters={filtering() ? clearFilters : undefined}
+                    renderCard={(card, index) => (
+                      <ReadOnlyQuestionCard card={card} number={index + 1} />
+                    )}
+                  />
+                )}
+              </Show>
             </div>
           </>
         )}

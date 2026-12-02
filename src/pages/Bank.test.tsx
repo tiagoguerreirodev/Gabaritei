@@ -17,6 +17,7 @@ function backend(options: Handlers & { tree?: TopicTree; failSummary?: boolean }
   const filters: QuestionFilter[] = [];
   mockIPC((command, args) => {
     if (command === "topics_tree") return options.tree ?? tree;
+    if (command === "questions_page") return { items: [], next: null, total: 0 };
     if (command === "selection_summary") {
       const filter = (args as { filter: QuestionFilter }).filter;
       filters.push(filter);

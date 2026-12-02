@@ -1415,6 +1415,48 @@ a {
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- Question list: read-only cards and the Anterior / Próxima pager ---- */
+.question-list {
+  display: grid;
+  gap: var(--space-5);
+}
+.question-list-items {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.question-card {
+  display: grid;
+  gap: var(--space-3);
+  max-width: none;
+}
+.question-card-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.question-card-options li {
+  display: flex;
+  gap: var(--space-3);
+}
+.question-card-letter {
+  flex: none;
+  font-weight: 600;
+}
+.question-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.question-pager-text {
+  font-variant-numeric: tabular-nums;
+}
 .result-note {
   margin: var(--space-1) 0 0;
   color: var(--muted);

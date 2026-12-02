@@ -2,7 +2,6 @@ use super::*;
 use crate::bank::question::tests::multiple;
 use crate::bank::{QuestionOption, import_questions};
 use crate::db::Database;
-use rusqlite::params;
 
 const T0: &str = "2026-12-01T10:00:00.000Z";
 const T1: &str = "2026-12-01T10:05:00.000Z";
@@ -137,45 +136,6 @@ fn set_flag_refuses_an_unknown_question() {
     assert_eq!(error.to_string(), "Questão não encontrada.");
 }
 
-/// Puts the question in an attempt in the given mode, unfinished unless `finished_at` is set.
-fn put_in_attempt(db: &Database, q: &QuestionId, mode: &str, finished_at: Option<&str>) {
-    db.with(|c| {
-        c.execute(
-            "INSERT INTO attempts (id, source_kind, feedback_mode, started_at, finished_at)
-             VALUES ('a1', 'collection', ?1, ?2, ?3)",
-            params![mode, T0, finished_at],
-        )?;
-        c.execute(
-            "INSERT INTO responses (attempt_id, position, question_id, snapshot)
-             VALUES ('a1', 0, ?1, '{}')",
-            params![q],
-        )?;
-        Ok(())
-    })
-    .unwrap();
-}
-
-#[test]
-fn answer_refuses_a_question_held_by_an_open_exam() {
-    let (db, q) = bank();
-    put_in_attempt(&db, &q, "exam", None);
-    let (_, wrong) = key_and_wrong(&db, &q);
-    let error = db.with(|c| answer(c, &q, &wrong, T0)).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "Esta questão está em um simulado em andamento. Responda por lá."
-    );
-    assert_eq!(answer_count(&db), 0);
-}
-
-#[test]
-fn answer_accepts_a_question_from_a_finished_exam() {
-    let (db, q) = bank();
-    put_in_attempt(&db, &q, "exam", Some(T1));
-    let (_, wrong) = key_and_wrong(&db, &q);
-    assert!(db.with(|c| answer(c, &q, &wrong, T1)).is_ok());
-}
-
 fn question_annulled(db: &Database, q: &QuestionId) -> bool {
     db.with(|c| {
         Ok(
@@ -227,18 +187,4 @@ fn restore_refuses_an_unknown_answer() {
         .unwrap_err();
     assert_eq!(error.to_string(), "Resposta não encontrada.");
     assert!(question_annulled(&db, &q));
-}
-
-#[test]
-fn annul_refuses_a_question_held_by_an_open_exam() {
-    let (db, q) = bank();
-    let (_, wrong) = key_and_wrong(&db, &q);
-    let stored = db.with(|c| answer(c, &q, &wrong, T0)).unwrap();
-    put_in_attempt(&db, &q, "exam", None);
-    let error = db.with(|c| annul(c, &stored.id, T1)).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "Esta questão está em um simulado em andamento. Responda por lá."
-    );
-    assert!(!question_annulled(&db, &q));
 }

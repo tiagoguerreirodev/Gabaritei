@@ -18,8 +18,8 @@ use crate::bank::QuestionOption;
 use crate::error::{AppError, AppResult};
 use crate::ids::{AnswerId, QuestionId};
 
-pub(crate) use scoring::{ANSWER_TIME_SQL, ANSWERED_RESPONSE_SQL, HIT_SQL, MISS_SQL};
-pub use scoring::{Outcome, QuestionStatus, RESPONSE_TIME_SQL, Score, outcome};
+pub(crate) use scoring::{ANSWER_TIME_SQL, MISS_SQL};
+pub use scoring::{Outcome, QuestionStatus, Score, outcome};
 
 /// Key, explanation and result of a revealed question.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -58,7 +58,6 @@ pub fn answer(
     if !options.iter().any(|option| option.id == choice) {
         return Err(AppError::Invalid("Alternativa inválida.".into()));
     }
-    ensure_not_in_open_exam(conn, question_id)?;
     let id: AnswerId = crate::ids::generate(&mut rand::rng());
     conn.execute(
         "INSERT INTO answers (id, question_id, choice, answered_at) VALUES (?1, ?2, ?3, ?4)",
@@ -139,34 +138,11 @@ fn set_annulled(
     now: &str,
 ) -> AppResult<AnswerResult> {
     let answered = revealed(conn, id)?;
-    ensure_not_in_open_exam(conn, &answered.question_id)?;
     conn.execute(
         "UPDATE questions SET annulled = ?2, updated_at = ?3 WHERE id = ?1",
         params![answered.question_id, annulled, now],
     )?;
-    crate::learning::refresh_question(conn, &answered.question_id)?;
     revealed(conn, id)
-}
-
-fn ensure_not_in_open_exam(conn: &Connection, question_id: &QuestionId) -> AppResult<()> {
-    if in_open_exam(conn, question_id)? {
-        return Err(AppError::Invalid(
-            "Esta questão está em um simulado em andamento. Responda por lá.".into(),
-        ));
-    }
-    Ok(())
-}
-
-/// Whether an unfinished *Simulado* attempt holds the question: its key stays hidden until the
-/// attempt ends (AGENTS.md rule 1).
-fn in_open_exam(conn: &Connection, question_id: &QuestionId) -> AppResult<bool> {
-    Ok(conn.query_row(
-        "SELECT EXISTS (
-             SELECT 1 FROM responses r JOIN attempts a ON a.id = r.attempt_id
-             WHERE r.question_id = ?1 AND a.finished_at IS NULL AND a.feedback_mode = 'exam')",
-        params![question_id],
-        |row| row.get(0),
-    )?)
 }
 
 fn question_options(conn: &Connection, id: &QuestionId) -> AppResult<Vec<QuestionOption>> {

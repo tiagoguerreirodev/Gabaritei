@@ -29,15 +29,12 @@ use crate::ai::secrets::Secrets;
 use crate::ai::settings::{self, AiSettings, AiSettingsInput, ResolvedClis};
 use crate::answers::{self, AnswerResult};
 use crate::appearance::{self, Appearance};
-use crate::attempts::{
-    self, ActiveAttempt, AttemptClosing, AttemptView, HistoryPage, HistoryQuery, SessionStart,
-};
 use crate::backup::{BackupInfo, BackupService, BackupStatus, OpenableFolder, RelocateOutcome};
 use crate::bank::catalog::{self, CollectionDetail, CollectionPage, CollectionQuery, TopicTree};
 use crate::bank::{self, TopicPath};
 use crate::db::Database;
 use crate::error::{AppError, AppResult, ErrorPayload};
-use crate::ids::{AnswerId, AttemptId, CollectionId, DraftId, QuestionId};
+use crate::ids::{AnswerId, CollectionId, DraftId, QuestionId};
 use crate::metrics::{self, HomeSummary, Performance, PerformanceQuery};
 use crate::migrate::{self, LegacyImportOutcome, LegacyImportStatus};
 use crate::paths::AppPaths;
@@ -135,7 +132,7 @@ pub fn collections(db: State<'_, Database>, query: CollectionQuery) -> AppResult
     db.with(|conn| catalog::collections(conn, &query))
 }
 
-/// One collection with its attempts.
+/// One collection with its questions.
 #[tauri::command]
 pub fn collection(db: State<'_, Database>, id: CollectionId) -> AppResult<CollectionDetail> {
     db.with(|conn| catalog::collection(conn, &id))
@@ -356,28 +353,10 @@ pub fn performance(db: State<'_, Database>, query: PerformanceQuery) -> AppResul
     db.with(|conn| metrics::performance(conn, &query))
 }
 
-/// The home page: summary cards, attempts to resume, due reviews and pending drafts.
+/// The home page: summary cards and pending drafts.
 #[tauri::command(async)]
 pub fn home(db: State<'_, Database>) -> AppResult<HomeSummary> {
-    db.with(|conn| metrics::home(conn, &crate::clock::now()))
-}
-
-/// Unfinished attempts, newest first, for the *Em andamento* list of Histórico.
-#[tauri::command(async)]
-pub fn active_attempts(db: State<'_, Database>) -> AppResult<Vec<ActiveAttempt>> {
-    db.with(|conn| attempts::active(conn))
-}
-
-/// One page of finished attempts with scores from the current keys. No questions or keys.
-#[tauri::command(async)]
-pub fn attempt_history(db: State<'_, Database>, query: HistoryQuery) -> AppResult<HistoryPage> {
-    db.with(|conn| attempts::history(conn, &query))
-}
-
-/// Previous-attempt comparison and per-topic scores for a finished attempt. No questions or keys.
-#[tauri::command(async)]
-pub fn attempt_closing(db: State<'_, Database>, id: AttemptId) -> AppResult<AttemptClosing> {
-    db.with(|conn| attempts::closing(conn, &id))
+    db.with(|conn| metrics::home(conn))
 }
 
 /// Asks where to save the performance table as CSV (using the same filters) and writes it.
@@ -406,37 +385,6 @@ pub async fn export_performance_csv<R: Runtime>(
         Ok(true)
     })
     .await
-}
-
-/// Starts a session from a collection, a topic, errors or due reviews.
-#[tauri::command]
-pub fn session_start(db: State<'_, Database>, request: SessionStart) -> AppResult<AttemptView> {
-    db.transaction(|tx| attempts::start(tx, &request, &crate::clock::now(), &mut rand::rng()))
-}
-
-/// An attempt with every question as the frontend may see it (no unrevealed keys).
-#[tauri::command]
-pub fn attempt(db: State<'_, Database>, id: AttemptId) -> AppResult<AttemptView> {
-    db.with(|conn| attempts::load(conn, &id))
-}
-
-/// Chooses an option (`None` clears the choice).
-#[tauri::command]
-pub fn answer(
-    db: State<'_, Database>,
-    attempt_id: AttemptId,
-    position: u32,
-    option_id: Option<String>,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| {
-        attempts::answer(
-            tx,
-            &attempt_id,
-            position,
-            option_id.as_deref(),
-            &crate::clock::now(),
-        )
-    })
 }
 
 /// Answers a question on its own and reveals its key.
@@ -469,64 +417,6 @@ pub fn set_question_flag(
     flagged: bool,
 ) -> AppResult<()> {
     db.with(|conn| answers::set_flag(conn, &question_id, flagged))
-}
-
-/// Toggles an option's elimination.
-#[tauri::command]
-pub fn eliminate(
-    db: State<'_, Database>,
-    attempt_id: AttemptId,
-    position: u32,
-    option_id: String,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| attempts::eliminate(tx, &attempt_id, position, &option_id))
-}
-
-/// Sets or clears a question's flag.
-#[tauri::command]
-pub fn flag(
-    db: State<'_, Database>,
-    attempt_id: AttemptId,
-    position: u32,
-    flagged: bool,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| attempts::flag(tx, &attempt_id, position, flagged))
-}
-
-/// Finishes an attempt if `revision` is still current.
-#[tauri::command]
-pub fn finish(
-    db: State<'_, Database>,
-    attempt_id: AttemptId,
-    revision: u32,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| attempts::finish(tx, &attempt_id, revision, &crate::clock::now()))
-}
-
-/// Annuls a revealed question: it leaves every score until restored.
-#[tauri::command]
-pub fn annul(
-    db: State<'_, Database>,
-    attempt_id: AttemptId,
-    position: u32,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| attempts::annul(tx, &attempt_id, position, &crate::clock::now()))
-}
-
-/// Restores an annulled question to every score.
-#[tauri::command]
-pub fn unannul(
-    db: State<'_, Database>,
-    attempt_id: AttemptId,
-    position: u32,
-) -> AppResult<AttemptView> {
-    db.transaction(|tx| attempts::restore(tx, &attempt_id, position, &crate::clock::now()))
-}
-
-/// Deletes an unfinished attempt.
-#[tauri::command]
-pub fn abandon(db: State<'_, Database>, attempt_id: AttemptId) -> AppResult<()> {
-    db.transaction(|tx| attempts::abandon(tx, &attempt_id))
 }
 
 /// The AI settings (CLI paths, roles, RemNote). Writes the defaults on first use.
@@ -1140,134 +1030,6 @@ mod tests {
         db
     }
 
-    fn start(app: &MockApp, mode: &str) -> Value {
-        app.call(
-            "session_start",
-            json!({ "request": {
-                "source": { "kind": "collection", "collectionId": "c1" },
-                "feedbackMode": mode
-            } }),
-        )
-        .expect("session starts")
-    }
-
-    /// The question's answer, explanation and references are absent from the JSON.
-    fn assert_hidden(question: &Value) {
-        assert_eq!(question["reveal"], Value::Null, "{question}");
-        let text = question.to_string();
-        for secret in ["SEGREDO", "REF-", "answerId", "outcome"] {
-            assert!(!text.contains(secret), "{secret} leaked: {text}");
-        }
-    }
-
-    #[test]
-    fn home_shows_active_attempts_without_any_question_content() {
-        let app = MockApp::new(solving_db());
-        start(&app, "exam");
-        let home = app.call("home", json!({})).expect("home succeeds");
-        let attempts = home["activeAttempts"].as_array().expect("a list");
-        assert_eq!(attempts.len(), 1, "{home}");
-        assert_eq!(attempts[0]["title"], json!("Caderno"));
-        assert_eq!(attempts[0]["total"], json!(2));
-        assert_eq!(attempts[0]["answered"], json!(0));
-        let text = home.to_string();
-        for secret in [
-            "SEGREDO",
-            "REF-",
-            "answerId",
-            "explanation",
-            "stem",
-            "options",
-            "Primeira",
-            "Segunda",
-            "reveal",
-        ] {
-            assert!(!text.contains(secret), "{secret} leaked: {text}");
-        }
-    }
-
-    #[test]
-    fn exam_commands_reveal_nothing_until_finish() {
-        let app = MockApp::new(solving_db());
-        let view = start(&app, "exam");
-        assert_eq!(view["title"], json!("Caderno"));
-        assert_eq!(view["questions"][0]["type"], json!("boolean"));
-        assert_eq!(view["score"], Value::Null);
-        let id = view["id"].clone();
-        let option = view["questions"][0]["options"][0]["id"].clone();
-
-        let answered = app
-            .call(
-                "answer",
-                json!({ "attemptId": id, "position": 0, "optionId": option }),
-            )
-            .expect("answer succeeds");
-        assert_eq!(answered["questions"][0]["choice"], option);
-        let reloaded = app
-            .call("attempt", json!({ "id": id }))
-            .expect("attempt loads");
-        for view in [&answered, &reloaded] {
-            assert_eq!(view["score"], Value::Null);
-            view["questions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .for_each(assert_hidden);
-        }
-
-        let finished = app
-            .call(
-                "finish",
-                json!({ "attemptId": id, "revision": reloaded["revision"] }),
-            )
-            .expect("finish succeeds");
-        assert!(
-            finished["questions"][0]["reveal"]["explanation"]
-                .as_str()
-                .unwrap()
-                .starts_with("SEGREDO")
-        );
-        assert_eq!(finished["score"]["evaluated"], json!(2));
-    }
-
-    #[test]
-    fn study_commands_reveal_only_the_answered_question() {
-        let app = MockApp::new(solving_db());
-        let view = start(&app, "study");
-        let id = view["id"].clone();
-        let option = view["questions"][0]["options"][0]["id"].clone();
-
-        app.call(
-            "answer",
-            json!({ "attemptId": id, "position": 0, "optionId": option }),
-        )
-        .expect("answer succeeds");
-        let reloaded = app
-            .call("attempt", json!({ "id": id }))
-            .expect("attempt loads");
-        let reveal = &reloaded["questions"][0]["reveal"];
-        assert!(reveal["answerId"].is_string());
-        assert!(
-            reveal["explanation"]
-                .as_str()
-                .unwrap()
-                .starts_with("SEGREDO")
-        );
-        assert_hidden(&reloaded["questions"][1]);
-        assert_eq!(reloaded["score"], Value::Null);
-
-        // The revealed choice is locked, also through IPC.
-        let other = view["questions"][0]["options"][1]["id"].clone();
-        let locked = app.call(
-            "answer",
-            json!({ "attemptId": id, "position": 0, "optionId": other }),
-        );
-        assert_eq!(
-            locked,
-            Err(json!({ "message": "A resposta desta questão já foi revelada e não pode mudar." }))
-        );
-    }
-
     #[test]
     fn ai_commands_refuse_an_unknown_answer() {
         let app = MockApp::new(solving_db());
@@ -1287,38 +1049,36 @@ mod tests {
     }
 
     #[test]
-    fn annul_commands_need_a_revealed_question() {
-        let app = MockApp::new(solving_db());
-        let view = start(&app, "study");
-        let id = view["id"].clone();
-        let option = view["questions"][0]["options"][0]["id"].clone();
+    fn annul_commands_work_on_the_answer_of_a_revealed_question() {
+        let db = solving_db();
+        let (question, choice): (String, String) = db
+            .with(|conn| {
+                Ok(conn.query_row(
+                    "SELECT id, json_extract(options, '$[0].id') FROM questions LIMIT 1",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?)
+            })
+            .unwrap();
+        let app = MockApp::new(db);
+        let answered = app
+            .call(
+                "answer_question",
+                json!({ "questionId": question, "choice": choice }),
+            )
+            .expect("answer succeeds");
+        let id = answered["id"].clone();
 
-        let early = app.call("annul", json!({ "attemptId": id, "position": 0 }));
-        assert_eq!(
-            early,
-            Err(json!({ "message": "Só é possível anular uma questão depois de ver o gabarito." }))
-        );
-
-        app.call(
-            "answer",
-            json!({ "attemptId": id, "position": 0, "optionId": option }),
-        )
-        .expect("answer succeeds");
         let annulled = app
-            .call("annul", json!({ "attemptId": id, "position": 0 }))
+            .call("annul_answer", json!({ "answerId": id }))
             .expect("annul succeeds");
-        assert_eq!(annulled["questions"][0]["reveal"]["annulled"], json!(true));
-        assert_eq!(
-            annulled["questions"][0]["reveal"]["outcome"],
-            json!("annulled")
-        );
-        assert_hidden(&annulled["questions"][1]);
+        assert_eq!(annulled["reveal"]["annulled"], json!(true));
+        assert_eq!(annulled["reveal"]["outcome"], json!("annulled"));
 
         let restored = app
-            .call("unannul", json!({ "attemptId": id, "position": 0 }))
+            .call("unannul_answer", json!({ "answerId": id }))
             .expect("unannul succeeds");
-        assert_eq!(restored["questions"][0]["reveal"]["annulled"], json!(false));
-        assert_hidden(&restored["questions"][1]);
+        assert_eq!(restored["reveal"]["annulled"], json!(false));
     }
 
     #[test]

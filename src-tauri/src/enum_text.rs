@@ -50,7 +50,6 @@ mod tests {
     use rusqlite::{Connection, ToSql};
 
     use crate::ai::draft::DraftStatus;
-    use crate::attempts::{FeedbackMode, SourceKind};
     use crate::bank::QuestionType;
     use crate::bank::catalog::CollectionKind;
 
@@ -72,11 +71,6 @@ mod tests {
     }
 
     #[test]
-    fn feedback_modes_round_trip_as_the_existing_text() {
-        assert_storage(&[(FeedbackMode::Study, "study"), (FeedbackMode::Exam, "exam")]);
-    }
-
-    #[test]
     fn question_types_round_trip_as_the_existing_text() {
         assert_storage(&[
             (QuestionType::Multiple, "multiple"),
@@ -90,17 +84,6 @@ mod tests {
             (CollectionKind::Imported, "imported"),
             (CollectionKind::Generated, "generated"),
             (CollectionKind::Practice, "practice"),
-        ]);
-    }
-
-    #[test]
-    fn source_kinds_round_trip_as_the_existing_text() {
-        assert_storage(&[
-            (SourceKind::Collection, "collection"),
-            (SourceKind::Topic, "topic"),
-            (SourceKind::Errors, "errors"),
-            (SourceKind::Reviews, "reviews"),
-            (SourceKind::Filter, "filter"),
         ]);
     }
 

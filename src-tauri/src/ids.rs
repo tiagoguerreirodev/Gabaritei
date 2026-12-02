@@ -61,13 +61,12 @@ macro_rules! text_id {
 }
 
 text_id!(AnswerId);
-text_id!(AttemptId);
 text_id!(QuestionId);
 text_id!(CollectionId);
 text_id!(DraftId);
 scalar_id!(TopicId, i64, Copy);
 
-/// Attempts, drafts and generated collections share the existing 32-digit hex ID format.
+/// Answers, drafts and generated collections share the existing 32-digit hex ID format.
 pub(crate) fn generate<T: From<String>>(rng: &mut impl Rng) -> T {
     let bytes: [u8; 16] = rng.random();
     hex::encode(bytes).into()
@@ -80,7 +79,7 @@ mod tests {
 
     #[test]
     fn generated_ids_are_repeatable_with_the_same_seed() {
-        let first: AttemptId = generate(&mut StdRng::seed_from_u64(17));
+        let first: AnswerId = generate(&mut StdRng::seed_from_u64(17));
         let second: DraftId = generate(&mut StdRng::seed_from_u64(17));
         assert_eq!(first.as_str(), second.as_str());
         assert_eq!(first.as_str().len(), 32);

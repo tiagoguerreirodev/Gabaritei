@@ -303,8 +303,7 @@ fn topics_by_question(conn: &Connection) -> AppResult<HashMap<QuestionId, Vec<To
     Ok(topics)
 }
 
-/// Questions whose latest answer (by time, then id) differs from the current key. A question
-/// held by an unfinished Simulado never counts: its key stays hidden until the attempt ends.
+/// Questions whose latest answer (by time, then id) differs from the current key.
 fn latest_wrong_questions(conn: &Connection) -> AppResult<HashSet<QuestionId>> {
     question_set(
         conn,
@@ -316,11 +315,7 @@ fn latest_wrong_questions(conn: &Connection) -> AppResult<HashSet<QuestionId>> {
                FROM answers r)
              SELECT r.question_id FROM latest r
              JOIN questions q ON q.id = r.question_id
-             WHERE r.rank = 1 AND {MISS_SQL}
-               AND NOT EXISTS (
-                 SELECT 1 FROM responses held JOIN attempts a ON a.id = held.attempt_id
-                 WHERE held.question_id = q.id AND a.finished_at IS NULL
-                   AND a.feedback_mode = 'exam')"
+             WHERE r.rank = 1 AND {MISS_SQL}"
         ),
         [],
     )

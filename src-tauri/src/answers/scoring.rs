@@ -12,19 +12,10 @@ pub enum Outcome {
     Annulled,
 }
 
-/// A response counts as answered once it has a saved choice (`responses r`).
-pub(crate) const ANSWERED_RESPONSE_SQL: &str = "r.choice IS NOT NULL";
-
-/// SQL for when a response counts as given, over `responses r` joined to `attempts a`: the time
-/// the user answered, or the attempt's finish time for a blank. Desempenho and the error
-/// notebook both rank a question's responses by it, so they pick the same latest one.
-pub const RESPONSE_TIME_SQL: &str = "COALESCE(r.answered_at, a.finished_at)";
-
 /// SQL for when an answer was given, over `answers r`.
 pub(crate) const ANSWER_TIME_SQL: &str = "r.answered_at";
 
-/// SQL predicates for a non-annulled question q and its response r.
-pub(crate) const HIT_SQL: &str = "r.choice IS NOT NULL AND r.choice = q.answer_id";
+/// SQL predicate for a non-annulled question q and its answer r.
 pub(crate) const MISS_SQL: &str = "r.choice IS NOT NULL AND r.choice <> q.answer_id";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

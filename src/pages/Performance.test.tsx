@@ -212,6 +212,7 @@ describe("Desempenho", () => {
     expect(queries[0]).toEqual({
       contest: null,
       board: null,
+      period: "all",
       utcOffsetMinutes: -new Date().getTimezoneOffset(),
     });
 

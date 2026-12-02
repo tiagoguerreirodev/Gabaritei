@@ -9,6 +9,7 @@ use rusqlite::params;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 const T0: &str = "2026-11-01T10:00:00.000Z";
+const NOW: &str = "2026-12-08T12:00:00.000Z";
 
 /// Zero-padded so that answer ids sort in insertion order.
 static NEXT_ANSWER: AtomicU32 = AtomicU32::new(0);
@@ -133,7 +134,7 @@ impl Fixture {
     }
 
     fn query(&self, query: &PerformanceQuery) -> Performance {
-        self.db.with(|conn| performance(conn, query)).unwrap()
+        self.db.with(|conn| performance(conn, query, NOW)).unwrap()
     }
 
     fn all(&self) -> Performance {
@@ -613,7 +614,7 @@ fn metrics_timing() {
         .unwrap();
     let started = std::time::Instant::now();
     let p = db
-        .with(|c| performance(c, &PerformanceQuery::default()))
+        .with(|c| performance(c, &PerformanceQuery::default(), NOW))
         .unwrap();
     println!(
         "performance() over {ids} questions and 50000 answers: {:?} ({} areas, {} weeks)",
@@ -729,4 +730,82 @@ fn home_has_no_weakest_topic_before_any_answer() {
 #[test]
 fn home_counts_drafts_waiting_for_review() {
     assert_eq!(home_with_bank_activity().drafts_waiting, 1);
+}
+
+fn in_period(period: Period) -> PerformanceQuery {
+    PerformanceQuery {
+        period,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn period_since_counts_days_back_from_now() {
+    assert_eq!(
+        Period::Week.since("2026-12-08T12:00:00Z").unwrap(),
+        Some("2026-12-01T12:00:00Z".into())
+    );
+    assert_eq!(
+        Period::Day.since(NOW).unwrap(),
+        Some("2026-12-07T12:00:00.000Z".into())
+    );
+    assert_eq!(
+        Period::Month.since(NOW).unwrap(),
+        Some("2026-11-08T12:00:00.000Z".into())
+    );
+    assert_eq!(
+        Period::Year.since(NOW).unwrap(),
+        Some("2025-12-08T12:00:00.000Z".into())
+    );
+    assert_eq!(Period::All.since(NOW).unwrap(), None);
+}
+
+#[test]
+fn an_answer_on_the_boundary_is_inside() {
+    let f = fixture(&[("q1", &[D]), ("q2", &[D])]);
+    f.answer("q1", "o0", "2026-12-01T12:00:00.000Z");
+    f.answer("q2", "o0", "2026-12-01T11:59:59.999Z");
+    let p = f.query(&in_period(Period::Week));
+    assert_eq!(p.overall.score.correct, 1);
+    assert_eq!(p.trend.iter().map(|w| w.answered).sum::<u32>(), 1);
+}
+
+#[test]
+fn strength_uses_the_latest_answer_inside_the_period() {
+    let f = fixture(&[("q1", &[D]), ("q2", &[D])]);
+    f.answers_at(&[
+        ("q1", "o1", "2026-11-28T12:00:00.000Z"),
+        ("q1", "o0", "2026-12-06T12:00:00.000Z"),
+        ("q2", "o1", "2026-11-28T12:00:00.000Z"),
+    ]);
+    let counts = |period| {
+        let score = f.query(&in_period(period)).overall.score;
+        (score.correct, score.wrong)
+    };
+    assert_eq!(counts(Period::Week), (1, 0));
+    assert_eq!(counts(Period::All), (1, 1));
+}
+
+#[test]
+fn a_period_without_answers_gives_no_strength() {
+    let f = fixture(&[("q1", &[D])]);
+    f.answer("q1", "o0", T0);
+    let p = f.query(&in_period(Period::Day));
+    assert_eq!(p.overall.score.evaluated, 0);
+    assert_eq!(p.overall.answered, 0);
+    assert_eq!(p.overall.score.achievement, None);
+    assert!(p.trend.is_empty());
+}
+
+#[test]
+fn trend_keeps_only_weeks_inside_the_period() {
+    let f = fixture(&[("q1", &[D])]);
+    f.answers_at(&[
+        ("q1", "o0", "2026-11-02T12:00:00.000Z"),
+        ("q1", "o0", "2026-12-02T12:00:00.000Z"),
+    ]);
+    let p = f.query(&in_period(Period::Week));
+    let weeks: Vec<_> = p.trend.iter().map(|w| w.week_start.as_str()).collect();
+    assert_eq!(weeks, ["2026-11-30"]);
+    assert_eq!(p.areas[0].matters[0].topics[0].trend.len(), 1);
 }

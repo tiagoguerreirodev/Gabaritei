@@ -80,6 +80,7 @@ describe("QuestionList", () => {
   it("changing the filter goes back to page 1", async () => {
     backend();
     const [filter, setFilter] = createSignal(noFilter);
+    // eslint-disable-next-line solid/reactivity -- the test drives the filter from outside
     renderList(() => filter());
     await userEvent.click(await screen.findByRole("button", { name: "Próxima" }));
     await screen.findByText("Página 2 de 3");

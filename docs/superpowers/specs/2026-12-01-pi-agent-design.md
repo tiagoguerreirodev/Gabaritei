@@ -1,5 +1,11 @@
 # OpenAI subscription through the Pi agent: design
 
+> **Superseded in part (#96).** `pi auth login` needs a terminal, so sign-in is the app's own
+> OAuth in `ai/pi_auth.rs` (see AGENTS.md rule 2). The tokens live in the OS keychain through
+> `Secrets`, not in Pi's `auth.json`, and login state is read from the keychain, not from
+> `pi auth check`. Tasks after #96 must get the token from `Secrets` (the task that first calls
+> the OpenAI API adds refresh) instead of using `pi auth login/check/logout`.
+
 Part 4 of 4 of the 2026-12-01 redesign. It's independent of parts 1–3.
 
 ## Intent

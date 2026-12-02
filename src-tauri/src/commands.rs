@@ -18,6 +18,7 @@ use crate::ai::explain;
 use crate::ai::generate::{GenerateRequest, GenerationRuntime};
 use crate::ai::jobs::{self, DataReplacement, GenerationKind, GenerationManager, GenerationStatus};
 use crate::ai::ondemand::OnDemand;
+use crate::ai::pi_auth::{self, HttpTokenEndpoint, LoginControl};
 use crate::ai::recheck::{self, RecheckView};
 use crate::ai::remnote_probe::{self, RemNoteTest};
 use crate::ai::review::{
@@ -486,6 +487,51 @@ pub fn cli_test(
     agent: Agent,
 ) -> AppResult<CliStatus> {
     settings::test_cli(&db, &secrets, &paths, agent)
+}
+
+/// Whether this computer is signed in to ChatGPT for Pi. Never returns the tokens.
+#[tauri::command(async)]
+pub fn pi_logged_in(secrets: State<'_, Secrets>) -> AppResult<bool> {
+    pi_auth::is_logged_in(&secrets)
+}
+
+/// Signs in to ChatGPT in the browser and waits for it. Resolves when the login is saved,
+/// cancelled or timed out.
+#[tauri::command(async)]
+pub fn pi_login<R: Runtime>(
+    app: AppHandle<R>,
+    secrets: State<'_, Secrets>,
+    control: State<'_, LoginControl>,
+) -> AppResult<()> {
+    let open_in_browser = |url: &str| {
+        tauri_plugin_opener::OpenerExt::opener(&app)
+            .open_url(url, None::<&str>)
+            .map_err(|error| {
+                crate::log::error(format!("could not open the browser: {error}"));
+                AppError::Invalid("Não foi possível abrir o navegador.".into())
+            })
+    };
+    control.run(|cancel| {
+        pi_auth::login(
+            &secrets,
+            &HttpTokenEndpoint,
+            &open_in_browser,
+            cancel,
+            crate::clock::unix_seconds(),
+        )
+    })
+}
+
+/// Stops the sign-in that is waiting for the browser.
+#[tauri::command]
+pub fn pi_login_cancel(control: State<'_, LoginControl>) {
+    control.cancel();
+}
+
+/// Forgets the ChatGPT login on this computer.
+#[tauri::command(async)]
+pub fn pi_logout(secrets: State<'_, Secrets>) -> AppResult<()> {
+    pi_auth::logout(&secrets)
 }
 
 /// Checks the saved RemNote connection and lists the tools the server offers.

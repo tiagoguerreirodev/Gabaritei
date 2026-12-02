@@ -330,3 +330,20 @@ a draft.
 
 The Claude Code run remains pending. Gabaritei reported that its Windows CLI was missing when
 we selected Claude Code for the same test.
+
+## Pi: ChatGPT sign-in by the app (owner-approved 2026-12-01)
+
+`pi auth login` needs an interactive terminal (see Pi §9 above), so the app does not run it. The
+app signs in itself, as the legacy app did (`N-B1`), in `src-tauri/src/ai/pi_auth.rs`:
+
+- Authorization code with PKCE (S256) and a loopback redirect `http://127.0.0.1:<port>/auth/callback`;
+  3-minute timeout; a request with a wrong `state` gets a 400 and is ignored.
+- `client_id=dynamic_agent_client` with `agent_name_hint=Gabaritei`; the redirect returns the real
+  `client_id`. Scope `openid profile email offline_access resource.invoke
+  chatgpt.tokens.use.direct`, `resource=https://api.openai.com/v1`.
+- The ID token comes straight from the token endpoint over TLS, so only its `iss`, `aud` and
+  `nonce` are checked, not the signature. Tokens without every scope, or an `sk-` access token, are
+  refused.
+- Tokens are one JSON entry in the OS keychain (`chatgpt-login`). Logout deletes the entry; it does not revoke remotely.
+- **Not verified against the live service** (no ChatGPT account available to the agent that wrote
+  it): the flow follows the legacy app and the learnharness project. Try it once by hand.

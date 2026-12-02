@@ -167,6 +167,14 @@ export const api = {
   setRemnoteToken: (token: string | null) => call<boolean>("set_remnote_token", { token }),
   /** Finds a CLI and reports its version and login state, using the saved path override. */
   cliTest: (agent: Agent) => call<CliStatus>("cli_test", { agent }),
+  /** Whether this computer is signed in to ChatGPT for Pi (never the tokens). */
+  piLoggedIn: () => call<boolean>("pi_logged_in"),
+  /** Signs in to ChatGPT in the browser; resolves when the login is saved or has failed. */
+  piLogin: () => call<null>("pi_login"),
+  /** Stops the sign-in that is waiting for the browser. */
+  piLoginCancel: () => call<null>("pi_login_cancel"),
+  /** Forgets the ChatGPT login on this computer. */
+  piLogout: () => call<null>("pi_logout"),
   /** Checks the saved RemNote connection and lists the tools the server offers. */
   remnoteTest: () => call<RemNoteTest>("remnote_test"),
   /** Starts a generation in the background; progress arrives as `generation-status` events. */

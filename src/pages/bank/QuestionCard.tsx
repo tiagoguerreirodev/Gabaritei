@@ -1,8 +1,10 @@
 import { For, Show, createSignal, untrack } from "solid-js";
 import { api } from "../../api";
 import type { AnswerResult } from "../../bindings/AnswerResult";
+import type { Outcome } from "../../bindings/Outcome";
 import type { LastAnswer } from "../../bindings/LastAnswer";
 import type { QuestionCard as QuestionCardData } from "../../bindings/QuestionCard";
+import { ScissorsIcon } from "../../components/icons";
 import QuestionImage from "../../components/QuestionImage";
 import RichText from "../../components/RichText";
 import { showError } from "../../components/toasts";
@@ -34,6 +36,10 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
     return typeof current === "object" && "marked" in current ? current.marked : null;
   };
   const reveal = () => result()?.reveal ?? null;
+  const keyLetter = () => {
+    const index = props.card.options.findIndex((o) => o.id === reveal()?.answerId);
+    return index >= 0 ? letters()[index] : undefined;
+  };
   const locked = () => result() !== null;
   // An annulled question is out of every score, so its options carry no right or wrong marks.
   const outcomeShown = () => {
@@ -77,7 +83,7 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
   const answerOnEnter = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || !(event.target instanceof HTMLElement)) return;
     const optionId = event.target.dataset.optionId;
-    if (optionId === undefined) return;
+    if (optionId === undefined || eliminated().has(optionId)) return;
     event.preventDefault();
     void answer(optionId);
   };
@@ -96,17 +102,17 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
           class="btn btn-ghost"
           aria-pressed={flagged()}
           onClick={() => void toggleFlag()}
-          title="Marcar para revisar"
+          title="Sinalizar para revisar"
         >
           <span aria-hidden="true">⚑ </span>
-          {flagged() ? "Marcada" : "Marcar"}
+          {flagged() ? "Sinalizada" : "Sinalizar"}
         </button>
       </header>
       <RichText text={props.card.stem} />
       <Show when={props.card.image}>
         {(name) => <QuestionImage name={name()} alt={props.card.imageAlt ?? ""} />}
       </Show>
-      <ol class="options">
+      <ol classList={{ options: true, "is-answered": locked() }}>
         <For each={props.card.options}>
           {(option, index) => {
             const letter = () => letters()[index()];
@@ -115,7 +121,18 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
             const isWrong = () => outcomeShown() && selected() && !isKey();
             const isEliminated = () => eliminated().has(option.id);
             return (
-              <li>
+              <li class="option-row">
+                <button
+                  type="button"
+                  class="option-eliminate"
+                  aria-label={`${isEliminated() ? "Restaurar" : "Eliminar"} alternativa ${letter()}`}
+                  title={`${isEliminated() ? "Restaurar" : "Eliminar"} alternativa ${letter()}`}
+                  aria-pressed={isEliminated()}
+                  disabled={locked()}
+                  onClick={() => toggleEliminated(option.id)}
+                >
+                  <ScissorsIcon />
+                </button>
                 <button
                   type="button"
                   classList={{
@@ -127,7 +144,7 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
                   }}
                   data-option-id={option.id}
                   aria-pressed={selected()}
-                  disabled={locked()}
+                  disabled={locked() || answering()}
                   onClick={() => mark(option.id)}
                 >
                   <span
@@ -153,16 +170,6 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
                     </span>
                   </Show>
                 </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost option-eliminate"
-                  aria-label={`${isEliminated() ? "Restaurar" : "Eliminar"} alternativa ${letter()}`}
-                  aria-pressed={isEliminated()}
-                  disabled={locked()}
-                  onClick={() => toggleEliminated(option.id)}
-                >
-                  ✕
-                </button>
               </li>
             );
           }}
@@ -183,7 +190,9 @@ export default function QuestionCard(props: { card: QuestionCardData; number: nu
           </button>
         </div>
       </Show>
-      <Show when={reveal()}>{(revealed) => <RevealSection reveal={revealed()} />}</Show>
+      <Show when={reveal()}>
+        {(revealed) => <RevealSection reveal={revealed()} keyLetter={keyLetter()} />}
+      </Show>
     </article>
   );
 }
@@ -205,9 +214,14 @@ function LastAnswerBadge(props: { last: LastAnswer }) {
   return <span class="badge">{text()}</span>;
 }
 
-function RevealSection(props: { reveal: NonNullable<AnswerResult["reveal"]> }) {
+function RevealSection(props: { reveal: AnswerResult["reveal"]; keyLetter: string | undefined }) {
   return (
     <section class="explanation" aria-label="Gabarito e explicação">
+      <Show when={props.reveal.disputed}>
+        <p class="badge badge-danger disputed-badge" role="note">
+          Gabarito contestado na conferência: a IA conferente discordou da resposta.
+        </p>
+      </Show>
       <p
         classList={{
           "explanation-verdict": true,
@@ -215,7 +229,15 @@ function RevealSection(props: { reveal: NonNullable<AnswerResult["reveal"]> }) {
           "is-wrong": props.reveal.outcome === "wrong",
         }}
       >
-        {outcomeText[props.reveal.outcome]}
+        <Show when={verdictGlyph(props.reveal.outcome)}>
+          {(glyph) => <span aria-hidden="true">{glyph()}</span>}
+        </Show>
+        <span>
+          {outcomeText[props.reveal.outcome]}
+          <Show when={props.reveal.outcome !== "annulled" && props.keyLetter}>
+            {(letter) => <> Gabarito: {letter()}.</>}
+          </Show>
+        </span>
       </p>
       <Show when={props.reveal.explanation.trim()}>
         <section>
@@ -234,3 +256,6 @@ function RevealSection(props: { reveal: NonNullable<AnswerResult["reveal"]> }) {
     </section>
   );
 }
+
+const verdictGlyph = (outcome: Outcome) =>
+  outcome === "correct" ? "✓" : outcome === "wrong" ? "✗" : undefined;

@@ -165,17 +165,29 @@ describe("QuestionCard", () => {
     expect(calls).toEqual([]);
   });
 
+  it("each option sits in an option-row with its eliminate button first", () => {
+    backend();
+    render(() => <QuestionCard card={multiple("q1")} number={1} />);
+
+    const row = screen.getByRole("button", { name: "Eliminar alternativa A" }).closest("li");
+
+    expect(row).toHaveClass("option-row");
+    expect(row?.firstElementChild).toBe(
+      screen.getByRole("button", { name: "Eliminar alternativa A" }),
+    );
+  });
+
   it("flag toggles through setQuestionFlag", async () => {
     const calls = backend();
     const user = userEvent.setup();
     render(() => <QuestionCard card={multiple("q1")} number={1} />);
 
-    await user.click(screen.getByRole("button", { name: "Marcar" }));
+    await user.click(screen.getByRole("button", { name: "Sinalizar" }));
 
     expect(calls).toEqual([
       { command: "set_question_flag", args: { questionId: "q1", flagged: true } },
     ]);
-    expect(await screen.findByRole("button", { name: /Marcada/ })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: /Sinalizada/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

@@ -48,6 +48,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src-tauri/src/commands.rs` | Tauri commands (thin wrappers). Register each one in `register()` in `lib.rs`. |
 | `src-tauri/src/error.rs` | `AppError`: every command returns `AppResult<T>`; the frontend receives `{ message }` in pt-BR. |
 | `src-tauri/src/answers/` | Standalone answers: recording an answer and its reveal, flags, and scoring. |
+| `src-tauri/src/answers/history.rs` | The answer history: lines newest first in pages of 20, and the revealed detail of one answer. |
 | `src-tauri/src/metrics.rs`, `metrics/csv.rs` | Performance, home summaries and topic accuracy. CSV formatting and file export live in `csv.rs`. |
 | `src-tauri/src/selection.rs` | Banco's combined question filter: counts with facets (numbers only). |
 | `src-tauri/src/ordering.rs` | Portuguese text folding and ordering of optional values. Collection filter options are shared in `bank/tags.rs`. |
@@ -72,9 +73,11 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src/routes.ts`, `src/pages/` | Route table (pt-BR labels, menu placement) and one component per page. |
 | `src/pages/generate/` | Generation form fields for the topic, roles, quantity and sources. |
 | `src/pages/bank/` | Banco: filter bar menus (topics, status, collection), active filters, result panel, the question card (answering, reveal, re-check), the list, Modo Foco with its shortcuts, URL state (`filterUrl.ts`) and presets. |
+| `src/pages/History.tsx` | Histórico: the latest answers with Banco's filter, *Carregar mais*, and a line that opens the revealed question. |
 | `src/pages/review/` | Package verdict counts, question preview lines and import or discard actions. |
 | `src/pages/settings/` | Settings sections, including backup controls and the backup relocation notice. |
 | `src/components/` | Shared UI: `Modal` and `ConfirmModal`, toasts (`showToast`, `showError`; `Toaster` lives in the layout), `ResourceView` for loading and retry states, `InlineError` for alerts, and `errorMessage()` for anything thrown. |
+| `src/components/QuestionFilterPanel.tsx` | Banco's filter panel, shared by Banco and Histórico. |
 | `docs/` | Spec, legacy analysis, and notes such as `docs/ai-cli.md` (verified CLI flags). |
 
 Rust modules (spec §5): `db`, `bank`, `answers`, `metrics`, `ai` (runner, `claude`, `codex`, prompts, roles, jobs, plus one submodule per task: generate, blind check, explain, recheck, review), `backup`, `migrate`, `clock`.

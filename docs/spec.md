@@ -110,7 +110,7 @@ All UI text is in Portuguese. There are no accounts and no server.
 
 ### 3.4.1 History (*Histórico*)
 - One line per answer, newest first: the 20 latest, then *Carregar mais* for the next 20 (owner, 2026-12-01).
-- It uses Banco's filter, the same panel, so a line can be narrowed by topic, status, collection and the other facets (owner, 2026-12-01).
+- It uses Banco's filter, the same panel, so the list can be narrowed by topic, status, collection and the other facets (owner, 2026-12-01).
 - An answer whose question was annulled shows *Anulada* instead of correct or wrong, since the outcome is derived from the current question state (owner, 2026-12-01).
 - A line carries only the outcome. It opens into the revealed question (key, explanation and references), which is allowed because the answer exists (owner, 2026-12-01).
 

@@ -2,22 +2,28 @@ import { A, useSearchParams } from "@solidjs/router";
 import { For, Show, createMemo, createResource } from "solid-js";
 import { api } from "../api";
 import type { QuestionFilter } from "../bindings/QuestionFilter";
-import type { TopicTree } from "../bindings/TopicTree";
+import type { SelectionSummary } from "../bindings/SelectionSummary";
 import { useFocusMode } from "../focusMode";
+import QuestionFilterPanel from "../components/QuestionFilterPanel";
 import { EmptyState, Loading, ResourceView } from "../components/states";
 import NewTopicForm from "./bank/NewTopicForm";
 import QuestionList from "./bank/QuestionList";
 import QuestionCard from "./bank/QuestionCard";
 import ResultPanel from "./bank/ResultPanel";
-import ActiveFilters from "./bank/ActiveFilters";
-import CollectionMenu from "./bank/CollectionMenu";
-import StatusFilter from "./bank/StatusFilter";
-import TopicMenus from "./bank/TopicMenus";
 import { bancoSearch, emptyFilter, parseBanco } from "./bank/filterUrl";
 import type { BancoParams, BancoState } from "./bank/filterUrl";
 import { presets } from "./bank/presets";
-import { effectiveTopicIds, pruneScope, scopeOf } from "./bank/topicScope";
-import type { TopicScope } from "./bank/topicScope";
+import { effectiveTopicIds, scopeOf } from "./bank/topicScope";
+
+/** Shown in the menus until the first counts arrive. */
+const emptySummary: SelectionSummary = {
+  matching: 0,
+  byArea: [],
+  byStatus: [],
+  byTopic: [],
+  areaChoices: [],
+  matterChoices: [],
+};
 
 const presetButtons = [{ label: "Caderno de erros", preset: presets.errors }];
 
@@ -52,12 +58,6 @@ export default function Bank() {
 
   const update = (change: Partial<BancoState>) =>
     setParams(bancoSearch({ ...state(), ...change }), { replace: true });
-  const updateFilter = (change: Partial<QuestionFilter>) =>
-    update({ filter: { ...state().filter, ...change } });
-  const updateScope = (loaded: TopicTree, chosen: TopicScope) => {
-    const { areas, matters, topicIds } = pruneScope(loaded, chosen);
-    update({ areas, matters, filter: { ...state().filter, topicIds } });
-  };
   const clearFilters = () => update({ filter: emptyFilter, areas: [], matters: [] });
 
   const filtering = () =>
@@ -121,43 +121,12 @@ export default function Bank() {
             </div>
             <div class="bank-layout">
               <Show when={!focus()}>
-                <form
-                  class="card filter-panel"
-                  aria-label="Filtros"
-                  onSubmit={(e) => e.preventDefault()}
-                >
-                  <StatusFilter
-                    counts={currentSummary()?.byStatus ?? []}
-                    selected={state().filter.statuses}
-                    onChange={(statuses) => updateFilter({ statuses })}
-                  />
-                  <div class="filter-selects">
-                    <TopicMenus
-                      tree={loaded()}
-                      counts={
-                        currentSummary() ?? { areaChoices: [], matterChoices: [], byTopic: [] }
-                      }
-                      scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
-                      onChange={(chosen) => updateScope(loaded(), chosen)}
-                    />
-                    <CollectionMenu
-                      collectionId={state().filter.collectionId}
-                      onChange={(collectionId) => updateFilter({ collectionId })}
-                    />
-                  </div>
-                  <Show when={filtering()}>
-                    <ActiveFilters
-                      tree={loaded()}
-                      scope={scope() ?? { areas: [], matters: [], topicIds: [] }}
-                      statuses={state().filter.statuses}
-                      collectionId={state().filter.collectionId}
-                      onScope={(chosen) => updateScope(loaded(), chosen)}
-                      onStatuses={(statuses) => updateFilter({ statuses })}
-                      onCollection={(collectionId) => updateFilter({ collectionId })}
-                      onClear={clearFilters}
-                    />
-                  </Show>
-                </form>
+                <QuestionFilterPanel
+                  tree={loaded()}
+                  counts={currentSummary() ?? emptySummary}
+                  state={state()}
+                  onChange={(next) => update(next)}
+                />
               </Show>
               <Show when={!focus()}>
                 <ResourceView

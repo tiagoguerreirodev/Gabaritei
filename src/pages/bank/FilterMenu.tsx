@@ -12,6 +12,8 @@ export default function FilterMenu(props: {
   searchLabel: string;
   options: MenuOption[];
   selected: string[];
+  /** Hide each option's question count; defaults to showing it. */
+  hideCounts?: boolean;
   /** Why the menu can't open yet, e.g. "Escolha uma matéria primeiro"; `undefined` when it can. */
   disabledReason?: string;
   onChange: (values: string[]) => void;
@@ -108,7 +110,9 @@ export default function FilterMenu(props: {
                       onChange={(event) => toggleValue(option.value, event.currentTarget.checked)}
                     />
                     <span class="check-label">{option.label}</span>
-                    <span class="check-count">{formatNumber(option.questions)}</span>
+                    <Show when={!props.hideCounts}>
+                      <span class="check-count">{formatNumber(option.questions)}</span>
+                    </Show>
                   </label>
                 </li>
               )}

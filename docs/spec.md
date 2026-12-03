@@ -110,6 +110,7 @@ All UI text is in Portuguese. There are no accounts and no server.
 
 ### 3.5 Errors
 - *Erradas* is a Banco status: the question's latest answer is wrong. There is no error notebook, spaced repetition or review queue (decision 17).
+- Every way into solving is a link to Banco with filters in the URL: Início (today's card and first steps), the collection cards, and *Treinar* on Desempenho (filtered by topic). The old `/erros-e-revisoes` route redirects to Banco with *Erradas* checked (`?status=wrong`), and `/resolver` redirects to Banco (owner, 2026-12-01).
 
 ### 3.6 Data
 - **Storage:** SQLite in the OS app-data folder.

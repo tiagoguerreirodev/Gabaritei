@@ -21,7 +21,7 @@ Gabaritei looks like an answer sheet (*cartão-resposta*): cool paper, blue-blac
 3. **Never colour alone.** Every outcome carries a glyph or a word (✓ / ✗ / ⚑, *Certo* / *Errado*); meters, charts and accuracy badges print their number.
 4. **Printed, not decorated.** The answer-sheet look comes from print details only: a 3px `accent` top edge (the Sheet and the TodayCard, nowhere else), fine `rule` lines, a numbered gutter, bubble-shaped markers and tracked `label` captions on the sheet. No textures, gradients or side stripes.
 5. **Flat.** Cards have a border and no shadow. Shadows are for things that float: `shadow-raised` (toast, tooltip, shortcuts panel) and `shadow-overlay` (modal).
-6. **No spoilers in the UI.** `success` and the key's mark appear only after the user has answered. Before that an option is plain or `is-selected`. Banco shows counts, never stems; Histórico shows titles, progress and scores only.
+6. **No spoilers in the UI.** `success` and the key's mark appear only after the user has answered. Before that an option is plain or `is-selected`. Banco shows the key and explanation only after the question is answered; Histórico shows titles, progress and scores only.
 
 ## Content
 
@@ -64,7 +64,7 @@ Gabaritei looks like an answer sheet (*cartão-resposta*): cool paper, blue-blac
 - Three radii: `radius-sm` for small chrome (tooltips, keys, skeleton lines), `radius-md` for every rectangle, `radius-pill` for bubbles, badges, step markers and tracks.
 - **Shell:** the Nav (`sidebar-width`, icon-only at `sidebar-width-collapsed` by choice or below `breakpoint-narrow`) and a content column padded `space-8` × `space-10` (`space-6` × `space-5` when narrow). Content is left-aligned. Cards stack `space-6` apart and cap at `content-width`, or `content-width-wide` for lists, tables and stat grids. In **focus mode** (an unfinished attempt open) the nav disappears.
 - **Início:** TodayCard, summary strip, then quiet cards (waiting packages, area meters, open attempts). One primary button on the page.
-- **Banco:** presets on top, then `.bank-layout`: the FilterPanel as a bar of status toggles and drop-downs (Área, Matéria, Tópico, Caderno) with the active filters as chips, then the ResultPanel below it. Every way into a session (Início, Desempenho _Treinar_, a caderno, Histórico _Refazer_) is a link to Banco with filters set, so there is one start flow and no start dialog. Filters live in the URL.
+- **Banco:** presets on top, then `.bank-layout`: the FilterPanel as a bar of status toggles and drop-downs (Área, Matéria, Tópico, Caderno) with the active filters as chips, then the ResultPanel below it. Every way into solving (Início, Desempenho _Treinar_, a caderno) is a link to Banco with filters set, so there is one start flow and no start dialog. Filters live in the URL.
 - **Resolver:** the Sheet (`sheet-width`) centred with the Rail (`rail-width`) sticky to its right, `space-8` apart; below `breakpoint-narrow` the rail becomes a scrolling row above the sheet. The Recap replaces the sheet after *Finalizar*; Shortcuts sit in the sheet footer.
 - **Gerar:** one column of numbered Form sections, Steps above them, labels above fields, short fields side by side in a `form-row`, one primary action at the end. While generating, a card with the stage Steps.
 - **Revisar pacote:** verdict StatGrid, then full-width ReviewRows with verdict filters above.
@@ -75,7 +75,7 @@ Gabaritei looks like an answer sheet (*cartão-resposta*): cool paper, blue-blac
 ## Navigation
 
 - The sidebar is organized by activity: **Início, Banco, Gerar**, **Revisar pacote** while a package waits, **Desempenho, Histórico**, and **Configurações** in the footer with the version. Resolver opens in context and has no entry.
-- *Erros e revisões* is gone: its lists are the Banco presets *Revisões de hoje* and *Caderno de erros*, and its old route redirects there.
+- *Erros e revisões* is gone: its list is the Banco status *Erradas*, and its old route redirects there (owner, 2026-12-01).
 
 ## States and motion
 

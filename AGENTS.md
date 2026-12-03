@@ -71,7 +71,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src/bindings/` | TypeScript types **generated** from Rust by `cargo test` (ts-rs). Committed; never edit by hand. |
 | `src/routes.ts`, `src/pages/` | Route table (pt-BR labels, menu placement) and one component per page. |
 | `src/pages/generate/` | Generation form fields for the topic, roles, quantity and sources. |
-| `src/pages/bank/` | Banco: filter bar menus (topics, status, collection), active filters, result panel, URL state (`filterUrl.ts`) and presets. |
+| `src/pages/bank/` | Banco: filter bar menus (topics, status, collection), active filters, result panel, the question card (answering, reveal, re-check), the list, Modo Foco with its shortcuts, URL state (`filterUrl.ts`) and presets. |
 | `src/pages/review/` | Package verdict counts, question preview lines and import or discard actions. |
 | `src/pages/settings/` | Settings sections, including backup controls and the backup relocation notice. |
 | `src/components/` | Shared UI: `Modal` and `ConfirmModal`, toasts (`showToast`, `showError`; `Toaster` lives in the layout), `ResourceView` for loading and retry states, `InlineError` for alerts, and `errorMessage()` for anything thrown. |

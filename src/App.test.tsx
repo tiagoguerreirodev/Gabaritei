@@ -116,7 +116,7 @@ describe("App shell", () => {
     ).toBeVisible();
   });
 
-  it("redirects the old learning route to the errors shortcut in Banco", async () => {
+  it("/erros-e-revisoes opens Banco with Erradas checked", async () => {
     window.location.hash = "#/erros-e-revisoes";
     render(() => <App />);
 

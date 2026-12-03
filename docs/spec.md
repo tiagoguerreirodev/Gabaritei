@@ -104,9 +104,15 @@ All UI text is in Portuguese. There are no accounts and no server.
 - **Topic strength** uses the latest answer per question; a never-answered question counts as blank. Coverage counts questions answered at least once. It reports achievement, accuracy and coverage by area › matter › topic. Weakest topics come first, with a small-sample warning.
 - **Trend:** weekly accuracy from every answer. Each topic also gets a mini trend: the same weekly accuracy over its latest 8 weeks with answers.
 - **Topic table:** area › matter › topic expands in place, weakest first or in alphabetical order, with an achievement bar per row, the topic's mini trend and a "Treinar" link that opens Banco filtered by the topic. Achievement leads the summary cards.
-- **Filters:** contest tag and board tag (both from the collections a question belongs to). There is no mode filter.
+- **Filters:** contest tag, board tag (both from the collections a question belongs to) and period: *1 dia*, *7 dias*, *1 mês* (30 days), *1 ano* (365 days) or *Todo o período*. The period applies to the CSV export too (owner, 2026-12-01). There is no mode filter.
 - **Other views:** a home dashboard (with the first-use checklist from decision 4), and CSV export.
 - **All answers are kept** (drops `U-E1`).
+
+### 3.4.1 History (*Histórico*)
+- One line per answer, newest first: the 20 latest, then *Carregar mais* for the next 20 (owner, 2026-12-01).
+- It uses Banco's filter, the same panel, so the list can be narrowed by topic, status, collection and the other facets (owner, 2026-12-01).
+- An answer whose question was annulled shows *Anulada* instead of correct or wrong, since the outcome is derived from the current question state (owner, 2026-12-01).
+- A line carries only the outcome. It opens into the revealed question (key, explanation and references), which is allowed because the answer exists (owner, 2026-12-01).
 
 ### 3.5 Errors
 - *Erradas* is a Banco status: the question's latest answer is wrong. There is no error notebook, spaced repetition or review queue (decision 17).

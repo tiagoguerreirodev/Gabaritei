@@ -32,8 +32,12 @@ export default function QuestionCard(props: {
   card: QuestionCardData;
   number: number;
   focus?: FocusControl;
+  /** An answer already given (opened from Histórico): the card starts answered and revealed. */
+  initial?: AnswerResult;
 }) {
-  const [state, setState] = createSignal<CardState>("clean");
+  const [state, setState] = createSignal<CardState>(
+    untrack(() => (props.initial ? { answered: props.initial } : "clean")),
+  );
   // Eliminations are a reading aid: local, never saved.
   const [eliminated, setEliminated] = createSignal<ReadonlySet<string>>(new Set());
   const [flagged, setFlagged] = createSignal(untrack(() => props.card.flagged));

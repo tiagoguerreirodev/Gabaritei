@@ -1202,6 +1202,43 @@ a {
   gap: var(--space-3);
   margin-top: var(--space-4);
 }
+.history-answer {
+  display: grid;
+  gap: var(--space-3);
+}
+.history-answer + .history-answer {
+  border-top: 1px solid var(--border);
+}
+.history-answer-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-4);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.history-answer-toggle:hover {
+  background: var(--bg);
+}
+.history-stem {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.history-open {
+  padding: 0 var(--space-4) var(--space-4);
+}
+.history-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
 
 /* ---- Banco: filter bar on top, the result below ---- */
 .bank-presets {

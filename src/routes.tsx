@@ -1,5 +1,5 @@
 import { Navigate } from "@solidjs/router";
-import type { Component } from "solid-js";
+import { lazy, type Component } from "solid-js";
 import Bank from "./pages/Bank";
 import Generate from "./pages/Generate";
 import Home from "./pages/Home";
@@ -9,6 +9,8 @@ import NotFound from "./pages/NotFound";
 import Performance from "./pages/Performance";
 import ReviewPackage from "./pages/ReviewPackage";
 import Settings from "./pages/Settings";
+
+const History = lazy(() => import("./pages/History"));
 
 export interface AppRoute {
   path: string;
@@ -28,6 +30,7 @@ export const routes: AppRoute[] = [
   { path: "/banco", label: "Banco", component: Bank, menu: "main" },
   { path: "/gerar", label: "Gerar", component: Generate, menu: "main" },
   { path: "/revisar-pacote", label: "Revisar pacote", component: ReviewPackage, menu: "waiting" },
+  { path: "/historico", label: "Histórico", component: History, menu: "main" },
   { path: "/desempenho", label: "Desempenho", component: Performance, menu: "main" },
   { path: "/configuracoes", label: "Configurações", component: Settings, menu: "footer" },
 ];

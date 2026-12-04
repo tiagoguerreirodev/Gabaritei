@@ -50,9 +50,9 @@ pub(super) fn parse_models(table: &str) -> Result<Vec<ModelOption>, String> {
             Some(ModelOption {
                 label: id.clone(),
                 id,
-                // Every level for a model that reasons; an empty list means "all of Pi's".
+                // Listed explicitly: an empty list would borrow the efforts of other models.
                 efforts: if reasons {
-                    Vec::new()
+                    Effort::ALL.to_vec()
                 } else {
                     vec![Effort::Off]
                 },
@@ -112,6 +112,8 @@ fn unavailable(reason: &str) -> AgentCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::catalog::{Catalog, RoleChange};
+    use crate::ai::roles::RoleConfig;
 
     const LISTING: &str = "provider      model          context  max-out  thinking  images\n\
         openai-codex  gpt-6.2-sol    400K     128K     yes       yes\n\
@@ -127,7 +129,7 @@ mod tests {
                 ModelOption {
                     id: "gpt-6.2-sol".into(),
                     label: "gpt-6.2-sol".into(),
-                    efforts: vec![],
+                    efforts: Effort::ALL.to_vec(),
                     supports_fast: false,
                 },
                 ModelOption {
@@ -138,6 +140,27 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn pi_thinking_model_keeps_every_level_beside_a_model_without_thinking() {
+        let catalog = Catalog {
+            agents: vec![AgentCatalog {
+                agent: Agent::Pi,
+                status: CatalogStatus::Ready,
+                models: parse_models(LISTING).unwrap(),
+            }],
+        };
+        let config = RoleConfig {
+            agent: Agent::Pi,
+            model: "gpt-6.2-sol".to_owned(),
+            effort: Effort::Xhigh,
+            fast: false,
+        };
+        let change = RoleChange::Agent { agent: Agent::Pi };
+
+        assert_eq!(catalog.role_options(&config).efforts, Effort::ALL.to_vec());
+        assert_eq!(catalog.change_role(&config, &change).effort, Effort::Xhigh);
     }
 
     #[test]

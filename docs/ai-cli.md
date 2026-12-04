@@ -262,7 +262,7 @@ Other facts worth keeping:
   allowlist names them `mcp__remnote__<tool>`. Not verified against a live RemNote server. The
   owner's probe (#94, Pi 1.8.0) showed that `--tools read,grep,find,ls` leaves `json_output` out of the
   tool list, yet `out.json` was written, so `--json-fallback force` is what produces the file.
-  `--thinking` takes the effort name, with `ultra` sent as `max`; Fast has no equivalent and is
+  `--thinking` takes the effort name as is (`ultra` is converted to `max` when settings are read); Fast has no equivalent and is
   ignored. The cost is the sum of `usage.cost.total` over assistant `message_end` events.
   Failure: an assistant `message_end` with `stopReason` `error` or `aborted` (text assumed in
   `errorMessage`: **unverified**), or `auto_retry_end` with `success:false`; a missing login
@@ -296,8 +296,8 @@ Other facts worth keeping:
   folder's `AGENTS.md`/`CLAUDE.md` can't leak in, and `--offline` to skip startup network work.
 - **Roles on Pi (#99).** `src-tauri/src/ai/catalog/pi.rs` runs `pi --list-models openai-codex` with
   the agent dir and reads the table by its header (`provider`, `model`, `thinking`), keeping rows
-  of that provider. The columns are assumed from Pi's table; no real output was recorded yet
-  (#94), so check them against a run. A model with `thinking no` offers only `off`; the others
+  of that provider. The #94 probe recorded the columns (`provider model context max-out
+  thinking images`); only a full verbatim listing is missing as a fixture. A model with `thinking no` offers only `off`; the others
   offer every level (`off`, `minimal`, `low` … `max`, 1:1 with `--thinking`). Pi has no Fast tier,
   so the checkbox is hidden. `load_roles` converts saved Codex roles to Pi (`ultra` → `max`) and
   Claude roles to the default, writing the result back once.

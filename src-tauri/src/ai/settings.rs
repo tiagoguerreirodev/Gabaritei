@@ -118,8 +118,9 @@ pub fn load_cli_paths(conn: &Connection) -> AppResult<CliPaths> {
 }
 
 /// The role configuration: the saved one, or the defaults. Roles saved for Claude Code or Codex
-/// by older builds are converted to Pi and written back once, so run this inside the caller's transaction when
-/// there is one. Nothing is written when there is nothing to convert, and no keychain is used.
+/// by older builds are converted to Pi and written back once, so run this inside the caller's
+/// transaction when there is one. Nothing is written when there is nothing to convert, and no
+/// keychain is used.
 pub fn load_roles(conn: &Connection) -> AppResult<RoleSettings> {
     let Some(saved) = get_setting::<StoredRoleSettings>(conn, SettingKey::AiRoles)? else {
         return Ok(RoleSettings::default());

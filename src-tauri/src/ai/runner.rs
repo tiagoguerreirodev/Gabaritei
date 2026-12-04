@@ -67,6 +67,8 @@ pub struct JobSpec {
     /// Allow web search and fetch.
     pub web: bool,
     pub remnote: Option<RemNoteAccess>,
+    /// Pi's private agent folder (its login and extensions). Required for Pi, unused otherwise.
+    pub agent_dir: Option<PathBuf>,
     pub timeout: Duration,
     /// How long a cancelled or timed-out CLI gets to stop on SIGINT before it is killed.
     pub grace: Duration,
@@ -89,6 +91,7 @@ impl JobSpec {
             attachments: Vec::new(),
             web: false,
             remnote: None,
+            agent_dir: None,
             timeout: Self::DEFAULT_TIMEOUT,
             grace: Self::DEFAULT_GRACE,
         }
@@ -112,6 +115,13 @@ impl JobSpec {
             attachments,
             web,
             remnote,
+            ..self
+        }
+    }
+
+    pub fn with_agent_dir(self, agent_dir: PathBuf) -> Self {
+        Self {
+            agent_dir: Some(agent_dir),
             ..self
         }
     }

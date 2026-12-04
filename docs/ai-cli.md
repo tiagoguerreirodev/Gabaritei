@@ -249,6 +249,49 @@ Other facts worth keeping:
   Both run with `PI_CODING_AGENT_DIR` set. Settings › Agentes shows *Instalar extensões* only when
   one is missing, and a Pi run is refused until they are installed.
 
+- **Running jobs (#98).** `src-tauri/src/ai/pi.rs` builds the arguments: `--mode json --no-session
+  --no-context-files --no-skills --no-prompt-templates --offline --provider openai-codex --model <m>
+  --thinking <t>`, `--tools read,grep,find,ls` (plus `web_search,url_context` when web is on; with
+  web off they are also named in `--exclude-tools`), `--json-schema <inline> --json-output
+  <run folder>/saida.json --json-fallback force`. The instructions and prompt go on stdin. The env
+  carries `PI_CODING_AGENT_DIR` (the app's agent folder) and, with RemNote, `REMNOTE_TOKEN`.
+  Without RemNote the run passes `--no-approve --no-mcp`. With it, the run folder gets a project
+  `.pi/mcp.json` (server `remnote`, `Authorization: Bearer ${REMNOTE_TOKEN}`, `exposure: hidden`,
+  `toolExposure` `direct` only for the approved read-only tools) and the run passes `--approve`,
+  because Pi reads a project `mcp.json` only in a trusted folder (checked with `pi mcp list`). The
+  allowlist names them `mcp__remnote__<tool>`. Not verified against a live RemNote server. The
+  owner's probe (#94, Pi 1.8.0) showed that `--tools read,grep,find,ls` leaves `json_output` out of the
+  tool list, yet `out.json` was written, so `--json-fallback force` is what produces the file.
+  `--thinking` takes the effort name, with `ultra` sent as `max`; Fast has no equivalent and is
+  ignored. The cost is the sum of `usage.cost.total` over assistant `message_end` events.
+  Failure: an assistant `message_end` with `stopReason` `error` or `aborted` (text assumed in
+  `errorMessage`: **unverified**), or `auto_retry_end` with `success:false`; a missing login
+  prints `No API key found for openai-codex.` and exits 1.
+- **Event stream fixture (#94, Pi 1.8.0, ChatGPT login, model text redacted).** One line per event;
+  the `session` and system `message_start`/`message_end` records, which list the tools and
+  carry the system prompt, are shortened here:
+
+  ```jsonl
+  {"type":"session","version":3,"id":"<id>","timestamp":"2026-12-04T01:15:42.503Z","cwd":"<run folder>"}
+  {"type":"agent_start"}
+  {"type":"turn_start"}
+  {"type":"message_start","message":{"role":"system","content":"<redacted>","toolsAdded":["read","grep","find","ls"]}}
+  {"type":"message_end","message":{"role":"system","content":"<redacted>","toolsAdded":["read","grep","find","ls"]}}
+  {"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"<redacted>"}]}}
+  {"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"<redacted>"}]}}
+  {"type":"message_start","message":{"role":"assistant","content":[],"provider":"openai-codex","model":"gpt-6.2-sol","stopReason":"pending"}}
+  {"type":"message_update","usage":{"totalTokens":0},"assistantMessageEvent":{"type":"text_start","contentIndex":0}}
+  {"type":"message_update","usage":{"totalTokens":0},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"<redacted>"}}
+  {"type":"message_update","usage":{"totalTokens":0},"assistantMessageEvent":{"type":"text_end","contentIndex":0,"content":"<redacted>"}}
+  {"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"<redacted>"}],"usage":{"input":1637,"output":28,"totalTokens":1665,"cost":{"total":0.003554,"totalFromProvider":false}},"stopReason":"stop","rawStopReason":"completed","durationMs":2425}}
+  {"type":"turn_end","message":{"role":"assistant","stopReason":"stop"},"toolResults":[]}
+  {"type":"agent_end","messages":["<system, user and assistant messages>"],"willRetry":false}
+  {"type":"agent_settled","aborted":false}
+  ```
+
+  `--list-models openai-codex` printed `provider model context max-out thinking images` columns,
+  with models such as `gpt-6.2-sol` (272K) and `gpt-6.1-terra` (500K); stderr had one line.
+
 - Use `--no-session` so runs write nothing to the agent dir, `--no-context-files` so the temp
   folder's `AGENTS.md`/`CLAUDE.md` can't leak in, and `--offline` to skip startup network work.
 - **Finding Pi (#95).** The version can't tell Pi from the Debian `pi` (the real Pi 1.6.1 and Debian's

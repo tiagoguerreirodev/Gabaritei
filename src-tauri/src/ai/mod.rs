@@ -16,6 +16,7 @@ pub(crate) mod explain;
 pub(crate) mod generate;
 pub(crate) mod jobs;
 pub(crate) mod ondemand;
+mod pi;
 pub(crate) mod pi_auth;
 pub(crate) mod pi_extensions;
 mod prompts;

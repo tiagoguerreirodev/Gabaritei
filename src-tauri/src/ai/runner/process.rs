@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::{Agent, CancelToken, JobOutput, JobSpec, Progress, RunError, Workdir};
-use crate::ai::{claude, codex, discovery};
+use crate::ai::{claude, codex, discovery, pi};
 
 /// Environment variables that would make a CLI bill an API key instead of using the login the
 /// user made. The app only ever uses the logged-in CLIs (AGENTS.md rule 2).
@@ -84,8 +84,9 @@ impl ChildIo {
     fn start(child: &mut Child, spec: &JobSpec) -> Self {
         // The prompt goes on stdin to keep it out of the process list.
         let mut stdin = child.stdin.take().expect("stdin is piped");
-        let prompt = if spec.agent == Agent::Codex {
-            // Codex has no system-prompt flag, so the instructions lead the prompt.
+        let prompt = if matches!(spec.agent, Agent::Codex | Agent::Pi) {
+            // Codex and Pi get the instructions at the head of the prompt: a multi-line
+            // argument breaks Windows `.cmd` shims.
             format!("{}\n\n{}", spec.instructions, spec.prompt)
         } else {
             spec.prompt.clone()
@@ -206,6 +207,7 @@ fn looks_like_login_problem(text: &str) -> bool {
         "please run /login",
         "login required",
         "codex login",
+        "no api key found",
         "unauthorized",
         "401",
         "authentication",
@@ -226,9 +228,7 @@ fn spawn(spec: &JobSpec, work: &Workdir) -> Result<(Child, Box<dyn Parser>), Run
             codex::plan(spec, work)?,
             Box::new(codex::CodexParser::default()),
         ),
-        Agent::Pi => {
-            return Err(RunError::Spawn("Pi does not run jobs yet".to_owned()));
-        }
+        Agent::Pi => (pi::plan(spec, work)?, Box::new(pi::PiParser::default())),
     };
     let mut command = Command::new(&plan.executable);
     command

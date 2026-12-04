@@ -36,7 +36,7 @@ describe("page headings", () => {
   });
 
   it.each(pages)("%s has exactly one h1 once its data loaded", async (name, Page) => {
-    const role = { agent: "codex", model: "m", effort: "high", fast: false };
+    const role = { agent: "pi", model: "m", effort: "high", fast: false };
     mockIPC((command) => {
       switch (command) {
         case "legacy_import_status":
@@ -57,7 +57,7 @@ describe("page headings", () => {
           return { items: [], total: 0, page: 0, pageSize: 20, contests: [], boards: [] };
         case "ai_settings":
           return {
-            cliPaths: { claude: null, codex: null, pi: null },
+            cliPaths: { pi: null },
             roles: { generate: role, blindCheck: role, recheck: role, explain: role },
             remnote: { mode: "off", url: "", tools: [] },
             hasRemnoteToken: false,

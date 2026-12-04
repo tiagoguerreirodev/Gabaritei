@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AiSettings } from "../bindings/AiSettings";
 import type { Catalog } from "../bindings/Catalog";
 import type { GenerateRequest } from "../bindings/GenerateRequest";
-import type { RoleChange } from "../bindings/RoleChange";
 import type { RoleConfig } from "../bindings/RoleConfig";
 import type { RoleOptions } from "../bindings/RoleOptions";
 import type { TopicTree } from "../bindings/TopicTree";
@@ -18,9 +17,9 @@ import { resetCatalog } from "../catalog";
 import { applyGenerationStatus, resetGenerationWatch, watchGeneration } from "../generation";
 import Generate from "./Generate";
 
-const role = { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh", fast: false } as const;
+const role = { agent: "pi", model: "gpt-6.2-sol", effort: "xhigh", fast: false } as const;
 const settings: AiSettings = {
-  cliPaths: { claude: null, codex: null, pi: null },
+  cliPaths: { pi: null },
   roles: {
     generate: role,
     blindCheck: { ...role, effort: "high", fast: false },
@@ -77,17 +76,12 @@ const tree: TopicTree = {
 const listed: Catalog = {
   agents: [
     {
-      agent: "codex",
+      agent: "pi",
       status: { kind: "ready" },
       models: [
         { id: "gpt-6.2-sol", label: "GPT-6.2-Sol", efforts: ["high", "xhigh"], supportsFast: true },
         { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["medium", "high"], supportsFast: false },
       ],
-    },
-    {
-      agent: "claude",
-      status: { kind: "unavailable", reason: "O Claude Code não informa a lista de modelos." },
-      models: [],
     },
   ],
 };
@@ -133,12 +127,8 @@ function backend(
         };
         return options;
       }
-      case "ai_change_role": {
-        const change = args.change as RoleChange;
-        return change.kind === "agent" && change.agent === "claude"
-          ? { ...role, agent: "claude", model: "" }
-          : role;
-      }
+      case "ai_change_role":
+        return role;
       case "generation_status":
         return status;
       case "generation_start":
@@ -282,8 +272,8 @@ describe("Gerar", () => {
 
   it("submits the configured generator and per-run checker override", async () => {
     expect(await submitConfiguredForm()).toMatchObject({
-      generator: { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh", fast: false },
-      checker: { agent: "codex", model: "gpt-6.2-sol-x", effort: "high", fast: false },
+      generator: { agent: "pi", model: "gpt-6.2-sol", effort: "xhigh", fast: false },
+      checker: { agent: "pi", model: "gpt-6.2-sol-x", effort: "high", fast: false },
     });
   });
 
@@ -880,9 +870,8 @@ describe("Aviso de geração", () => {
     expect(calls.some((c) => c.command === "generation_cancel")).toBe(true);
   });
 
-  it("offers the catalog's models and picks the new agent's first model when the agent changes", async () => {
+  it("offers the catalog's models and has no agent picker", async () => {
     backend(idle, settings, listed);
-    const user = userEvent.setup();
     renderPage();
     const generator = within(await screen.findByRole("group", { name: "Gerador" }));
     const model = await generator.findByRole("combobox", { name: "Modelo: Gerador" });
@@ -891,15 +880,7 @@ describe("Aviso de geração", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["GPT-6.2-Sol", "GPT-6-Luna"]);
-
-    // Claude offers no list: free text, and the Codex model name is not carried over.
-    await user.selectOptions(generator.getByLabelText("Agente: Gerador"), "claude");
-    expect(await generator.findByRole("textbox", { name: "Modelo: Gerador" })).toHaveValue("");
-
-    await user.selectOptions(generator.getByLabelText("Agente: Gerador"), "codex");
-    expect(await generator.findByRole("combobox", { name: "Modelo: Gerador" })).toHaveValue(
-      "gpt-6.2-sol",
-    );
+    expect(generator.queryByLabelText("Agente: Gerador")).toBeNull();
   });
 
   it("does not start a generation with a model the list no longer has", async () => {

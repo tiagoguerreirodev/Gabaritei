@@ -186,11 +186,9 @@ fn manage_services<R: Runtime>(app: &App<R>, database: db::Database, paths: path
     ));
     start_backup_schedule(app.handle().clone());
     app.manage(ai::secrets::Secrets::keychain());
-    app.manage(ai::catalog::CatalogCache::new(vec![
-        Box::new(ai::catalog::pi::PiSource::new(pi_agent_dir)),
-        Box::new(ai::catalog::claude::ClaudeSource),
-        Box::new(ai::catalog::codex::CodexSource),
-    ]));
+    app.manage(ai::catalog::CatalogCache::new(vec![Box::new(
+        ai::catalog::pi::PiSource::new(pi_agent_dir),
+    )]));
     app.manage(ai::jobs::GenerationManager::default());
     app.manage(ai::ondemand::OnDemand::default());
     app.manage(ai::pi_auth::LoginControl::default());

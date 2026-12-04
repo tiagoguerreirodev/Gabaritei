@@ -4,6 +4,7 @@ use crate::ai::remnote_probe::remnote_test;
 use super::*;
 use crate::ai::agent::Effort;
 use crate::db::Database;
+use std::path::PathBuf;
 
 fn input(settings: &AiSettings) -> AiSettingsInput {
     AiSettingsInput {
@@ -34,7 +35,7 @@ fn settings_persist() {
     let mut edited = db.with(|conn| load(conn, &secrets)).unwrap();
     edited.roles.recheck.model = "  gpt-6.2-luna ".into();
     edited.roles.recheck.effort = Effort::High;
-    edited.cli_paths.codex = Some(" /opt/codex ".into());
+    edited.cli_paths.pi = Some(" /opt/pi ".into());
     edited.remnote = RemNoteSettings {
         mode: RemNoteMode::Server,
         url: "https://remnote.example/mcp".into(),
@@ -45,7 +46,7 @@ fn settings_persist() {
     let reloaded = db.with(|conn| load(conn, &secrets)).unwrap();
     assert_eq!(reloaded.roles.recheck.model, "gpt-6.2-luna");
     assert_eq!(reloaded.roles.recheck.effort, Effort::High);
-    assert_eq!(reloaded.cli_paths.codex.as_deref(), Some("/opt/codex"));
+    assert_eq!(reloaded.cli_paths.pi.as_deref(), Some("/opt/pi"));
     assert_eq!(reloaded.remnote.mode, RemNoteMode::Server);
     // Other roles are unchanged.
     assert_eq!(reloaded.roles.generate, RoleConfig::default_config());
@@ -191,26 +192,24 @@ fn retired_codex_remnote_settings_load_as_disabled() {
 #[test]
 fn role_values_feed_the_runner() {
     let dir = tempfile::tempdir().unwrap();
-    let fake = crate::ai::runner::tests::write_script(dir.path(), "codex", "exit 0");
+    let fake = crate::ai::runner::tests::write_script(dir.path(), "pi", "exit 0");
     let secrets = Secrets::memory();
     let mut settings = AiSettings {
         cli_paths: CliPaths {
-            claude: None,
-            codex: Some(fake.to_string_lossy().into_owned()),
-            pi: None,
+            pi: Some(fake.to_string_lossy().into_owned()),
         },
         roles: RoleSettings::default(),
         remnote: RemNoteSettings::default(),
         has_remnote_token: false,
     };
-    settings.roles.blind_check.agent = Agent::Codex;
+    settings.roles.blind_check.agent = Agent::Pi;
     settings.roles.blind_check.effort = Effort::High;
     settings.roles.blind_check.model = "outro-modelo".into();
     settings.roles.blind_check.fast = true;
     let spec = job_spec(
         &settings,
         &secrets,
-        &ResolvedClis::new(None, Some(fake.clone())),
+        &ResolvedClis::new(Some(fake.clone()), PathBuf::from("/pi-agent")),
         settings.roles.get(Role::BlindCheck),
         serde_json::json!({}),
         Sources {
@@ -220,7 +219,7 @@ fn role_values_feed_the_runner() {
         Vec::new(),
     )
     .unwrap();
-    assert_eq!(spec.agent, Agent::Codex);
+    assert_eq!(spec.agent, Agent::Pi);
     assert_eq!(spec.cli, fake);
     assert_eq!(spec.model, "outro-modelo");
     assert_eq!(spec.effort, Effort::High);
@@ -230,10 +229,10 @@ fn role_values_feed_the_runner() {
 
 #[test]
 fn a_missing_cli_is_a_clear_error() {
-    let error = ResolvedClis::new(None, None)
-        .require(Agent::Claude)
+    let error = ResolvedClis::new(None, PathBuf::from("/pi-agent"))
+        .require(Agent::Pi)
         .unwrap_err();
-    assert!(error.to_string().contains("Claude Code não foi encontrado"));
+    assert!(error.to_string().contains("Pi não foi encontrado"));
 }
 
 #[test]
@@ -278,16 +277,6 @@ fn save_raw_roles(db: &Database, json: &str) {
         Ok(())
     })
     .unwrap();
-}
-
-#[test]
-fn off_and_minimal_are_refused_for_claude_and_kept_for_pi() {
-    let mut claude = role(Agent::Claude, "sonnet", Effort::Minimal, false);
-    let error = validate_role_config(&mut claude, "Gerar questões").unwrap_err();
-    assert!(error.to_string().contains("Pi"), "{error}");
-
-    let mut pi = role(Agent::Pi, "gpt-6.2-sol", Effort::Off, false);
-    assert!(validate_role_config(&mut pi, "Gerar questões").is_ok());
 }
 
 #[test]
@@ -354,8 +343,6 @@ fn converted_roles_are_saved_once() {
     assert_eq!(stored, Some(first.clone()));
 
     // Already on Pi: a second read changes nothing.
-    let (_, converted_again) = first.clone().converted_to_pi();
-    assert!(!converted_again);
     assert_eq!(db.with(|conn| load_roles(conn)).unwrap(), first);
 }
 
@@ -368,4 +355,26 @@ fn load_roles_reads_only_the_roles_and_writes_nothing() {
         .with(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0))?))
         .unwrap();
     assert_eq!(rows, 0, "no defaults are written");
+}
+
+#[test]
+fn settings_with_claude_and_codex_paths_still_load() {
+    let db = Database::open_in_memory().unwrap();
+    db.with(|conn| {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('ai.cliPaths', ?1)",
+            [r#"{"claude":"/old/claude","codex":"/old/codex","pi":"/opt/pi"}"#],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let paths = db.with(|conn| load_cli_paths(conn)).unwrap();
+
+    assert_eq!(
+        paths,
+        CliPaths {
+            pi: Some("/opt/pi".into())
+        }
+    );
 }

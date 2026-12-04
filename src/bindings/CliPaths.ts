@@ -3,4 +3,4 @@
 /**
  * Optional overrides for where the CLIs are. `None` means "detect automatically".
  */
-export type CliPaths = { claude: string | null, codex: string | null, pi: string | null, };
+export type CliPaths = { pi: string | null, };

@@ -52,7 +52,7 @@ fn cache_with(result: AgentCatalog, delay: Duration) -> (CatalogCache, Arc<Atomi
 
 #[test]
 fn get_loads_each_source_once() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
     let first = cache.get(&CliPaths::default());
     let second = cache.get(&CliPaths::default());
     assert_eq!(first, second);
@@ -62,7 +62,7 @@ fn get_loads_each_source_once() {
 
 #[test]
 fn refresh_loads_again() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
     cache.get(&CliPaths::default());
     cache.refresh(&CliPaths::default());
     assert_eq!(loads.load(Ordering::SeqCst), 2);
@@ -70,7 +70,7 @@ fn refresh_loads_again() {
 
 #[test]
 fn concurrent_refreshes_share_one_load() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::from_millis(150));
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::from_millis(150));
     let cache = Arc::new(cache);
     let handles: Vec<_> = (0..2)
         .map(|_| {
@@ -86,9 +86,9 @@ fn concurrent_refreshes_share_one_load() {
 #[test]
 fn unavailable_source_is_kept_in_the_result_not_an_error() {
     let unavailable = AgentCatalog {
-        agent: Agent::Claude,
+        agent: Agent::Pi,
         status: CatalogStatus::Unavailable {
-            reason: "O Claude Code não informa a lista de modelos; digite o nome.".to_owned(),
+            reason: "O Pi não informa a lista de modelos; digite o nome.".to_owned(),
         },
         models: Vec::new(),
     };
@@ -98,146 +98,8 @@ fn unavailable_source_is_kept_in_the_result_not_an_error() {
 }
 
 #[test]
-fn claude_source_has_no_list_and_explains_it_in_pt_br() {
-    let catalog = claude::ClaudeSource.load(&CliPaths::default());
-    assert_eq!(claude::ClaudeSource.agent(), Agent::Claude);
-    assert_eq!(catalog.agent, Agent::Claude);
-    assert!(catalog.models.is_empty());
-    assert_eq!(
-        catalog.status,
-        CatalogStatus::Unavailable {
-            reason: "O Claude Code não informa a lista de modelos; digite o nome.".to_owned()
-        }
-    );
-}
-
-// ---- Codex source -------------------------------------------------------------------------
-
-const CODEX_JSON: &str = r#"{"models":[
-  {"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list",
-   "default_reasoning_level":"low",
-   "supported_reasoning_levels":[{"effort":"low","description":"x"},{"effort":"high"},{"effort":"ultra"},{"effort":"minimal"}],
-   "service_tiers":[{"id":"priority","name":"Fast"}],
-   "base_instructions":"TEXTO-LONGO","model_messages":{"instructions_template":"TEXTO-LONGO"}},
-  {"slug":"gpt-reserve","display_name":"Reserve","visibility":"hide",
-   "supported_reasoning_levels":[{"effort":"low"}]},
-  {"slug":"gpt-6-luna","display_name":"GPT-6-Luna","visibility":"list",
-   "supported_reasoning_levels":[{"effort":"turbo"},{"effort":"max"},{"effort":"max"}]}
-]}"#;
-
-#[test]
-fn parse_keeps_only_listed_models() {
-    let models = codex::parse_models(CODEX_JSON).unwrap();
-    let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["gpt-6.2-sol", "gpt-6-luna"]);
-    assert_eq!(models[0].label, "GPT-6.2-Sol");
-}
-
-#[test]
-fn parse_maps_efforts_and_drops_unknown_ones() {
-    let models = codex::parse_models(CODEX_JSON).unwrap();
-    // "ultra" is no longer an effort and "minimal" is not one Codex accepts.
-    assert_eq!(models[0].efforts, vec![Effort::Low, Effort::High]);
-    // "turbo" is not a known effort and the repeated "max" is kept once.
-    assert_eq!(models[1].efforts, vec![Effort::Max]);
-}
-
-#[test]
-fn parse_marks_models_that_have_a_priority_tier() {
-    let models = codex::parse_models(CODEX_JSON).unwrap();
-    assert!(models[0].supports_fast);
-    assert!(!models[1].supports_fast);
-}
-
-#[test]
-fn parse_rejects_text_that_is_not_the_catalog() {
-    assert!(codex::parse_models("not json").is_err());
-    assert!(codex::parse_models(r#"{"other":[]}"#).is_err());
-}
-
-#[cfg(unix)]
-mod codex_cli {
-    use super::*;
-    use crate::ai::runner::tests::write_script;
-
-    /// Loads the Codex list with `script` as the user's chosen executable.
-    fn load_with(script: &std::path::Path) -> AgentCatalog {
-        let paths = CliPaths {
-            claude: None,
-            codex: Some(script.to_string_lossy().into_owned()),
-            pi: None,
-        };
-        codex::CodexSource.load(&paths)
-    }
-
-    fn unavailable_reason(catalog: &AgentCatalog) -> &str {
-        match &catalog.status {
-            CatalogStatus::Unavailable { reason } => reason,
-            CatalogStatus::Ready => panic!("expected unavailable"),
-        }
-    }
-
-    #[test]
-    fn source_runs_debug_models_and_lists_the_models() {
-        let dir = tempfile::tempdir().unwrap();
-        // Only answers to `debug models`, so a wrong argument list fails the test.
-        let script = write_script(
-            dir.path(),
-            "codex",
-            &format!(
-                "[ \"$1\" = debug ] && [ \"$2\" = models ] || exit 2\ncat <<'JSON'\n{CODEX_JSON}\nJSON"
-            ),
-        );
-        let catalog = load_with(&script);
-        assert_eq!(catalog.agent, Agent::Codex);
-        assert_eq!(catalog.status, CatalogStatus::Ready);
-        assert_eq!(catalog.models.len(), 2);
-    }
-
-    #[test]
-    fn missing_cli_is_unavailable_with_a_pt_br_reason() {
-        let paths = CliPaths {
-            claude: None,
-            codex: Some("/nonexistent/codex".to_owned()),
-            pi: None,
-        };
-        let catalog = codex::CodexSource.load(&paths);
-        assert!(catalog.models.is_empty());
-        assert!(unavailable_reason(&catalog).contains("Codex não foi encontrado"));
-    }
-
-    #[test]
-    fn failing_cli_is_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        let script = write_script(dir.path(), "codex", "echo 'erro' >&2\nexit 1");
-        let catalog = load_with(&script);
-        assert!(unavailable_reason(&catalog).contains("lista de modelos do Codex"));
-    }
-
-    #[test]
-    fn invalid_output_is_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        let script = write_script(dir.path(), "codex", "echo 'not json'");
-        let catalog = load_with(&script);
-        assert!(unavailable_reason(&catalog).contains("formato inesperado"));
-    }
-
-    #[test]
-    fn oversized_output_is_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        let script = write_script(
-            dir.path(),
-            "codex",
-            "head -c 9000000 /dev/zero | tr '\\0' 'a'",
-        );
-        let catalog = load_with(&script);
-        assert!(unavailable_reason(&catalog).contains("formato inesperado"));
-    }
-}
-
-#[test]
 fn catalog_reloads_only_when_asked() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
     let paths = CliPaths::default();
     catalog(&cache, &paths, false);
     catalog(&cache, &paths, false);
@@ -265,15 +127,15 @@ fn catalog_of(agent_catalog: AgentCatalog) -> Catalog {
 
 #[test]
 fn run_is_allowed_for_a_listed_model_and_effort() {
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let config = role(Agent::Codex, "m1", Effort::High);
+    let catalog = catalog_of(ready(Agent::Pi, "m1"));
+    let config = role(Agent::Pi, "m1", Effort::High);
     assert!(ensure_listed(&catalog, &config, "Gerar questões").is_ok());
 }
 
 #[test]
 fn run_is_blocked_for_a_model_the_catalog_no_longer_lists() {
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let config = role(Agent::Codex, "gone", Effort::Low);
+    let catalog = catalog_of(ready(Agent::Pi, "m1"));
+    let config = role(Agent::Pi, "gone", Effort::Low);
     let error = ensure_listed(&catalog, &config, "Gerar questões").unwrap_err();
     let message = error.to_string();
     assert!(message.contains("gone"), "{message}");
@@ -283,8 +145,8 @@ fn run_is_blocked_for_a_model_the_catalog_no_longer_lists() {
 #[test]
 fn run_is_blocked_for_an_effort_the_model_does_not_support() {
     // `ready` offers Low and High only.
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let config = role(Agent::Codex, "m1", Effort::Max);
+    let catalog = catalog_of(ready(Agent::Pi, "m1"));
+    let config = role(Agent::Pi, "m1", Effort::Max);
     let error = ensure_listed(&catalog, &config, "Gerar questões").unwrap_err();
     assert!(error.to_string().contains("esforço"), "{error}");
 }
@@ -292,34 +154,34 @@ fn run_is_blocked_for_an_effort_the_model_does_not_support() {
 #[test]
 fn run_is_allowed_for_any_model_when_the_catalog_is_unavailable() {
     let unavailable = AgentCatalog {
-        agent: Agent::Claude,
+        agent: Agent::Pi,
         status: CatalogStatus::Unavailable {
             reason: "x".to_owned(),
         },
         models: Vec::new(),
     };
-    let config = role(Agent::Claude, "qualquer-modelo", Effort::Max);
+    let config = role(Agent::Pi, "qualquer-modelo", Effort::Max);
     assert!(ensure_listed(&catalog_of(unavailable), &config, "Gerar questões").is_ok());
 }
 
 #[test]
 fn a_model_listed_without_efforts_accepts_any_effort() {
-    let mut agent_catalog = ready(Agent::Codex, "m1");
+    let mut agent_catalog = ready(Agent::Pi, "m1");
     agent_catalog.models[0].efforts.clear();
-    let config = role(Agent::Codex, "m1", Effort::Max);
+    let config = role(Agent::Pi, "m1", Effort::Max);
     assert!(ensure_listed(&catalog_of(agent_catalog), &config, "Gerar questões").is_ok());
 }
 
 #[test]
 fn run_is_allowed_when_the_agent_is_missing_from_the_catalog() {
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let config = role(Agent::Claude, "sonnet", Effort::High);
+    let catalog = catalog_of(ready(Agent::Pi, "m1"));
+    let config = role(Agent::Pi, "m1", Effort::High);
     assert!(ensure_listed(&catalog, &config, "Gerar questões").is_ok());
 }
 
 #[test]
 fn cached_is_empty_until_the_lists_are_loaded() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
     assert!(cache.cached(&CliPaths::default()).is_none());
     assert_eq!(loads.load(Ordering::SeqCst), 0);
     cache.get(&CliPaths::default());
@@ -328,9 +190,9 @@ fn cached_is_empty_until_the_lists_are_loaded() {
 
 #[test]
 fn loaded_lists_block_a_stale_role_and_unloaded_ones_never_load_anything() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
-    let stale = role(Agent::Codex, "gone", Effort::Low);
-    let listed = role(Agent::Codex, "m1", Effort::Low);
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
+    let stale = role(Agent::Pi, "gone", Effort::Low);
+    let listed = role(Agent::Pi, "m1", Effort::Low);
 
     // Nothing loaded yet: no check, and no CLI call from a command that must not block.
     assert!(
@@ -359,7 +221,7 @@ fn loaded_lists_block_a_stale_role_and_unloaded_ones_never_load_anything() {
 
 #[test]
 fn cached_does_not_wait_for_a_load_in_progress() {
-    let (cache, _) = cache_with(ready(Agent::Codex, "m1"), Duration::from_millis(400));
+    let (cache, _) = cache_with(ready(Agent::Pi, "m1"), Duration::from_millis(400));
     let cache = Arc::new(cache);
     let loading = {
         let cache = Arc::clone(&cache);
@@ -379,7 +241,7 @@ fn cached_does_not_wait_for_a_load_in_progress() {
 
 #[test]
 fn clear_forgets_the_lists_so_the_next_get_reads_them_again() {
-    let (cache, loads) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
+    let (cache, loads) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
     cache.get(&CliPaths::default());
     cache.clear();
     assert!(cache.cached(&CliPaths::default()).is_none());
@@ -388,14 +250,14 @@ fn clear_forgets_the_lists_so_the_next_get_reads_them_again() {
 }
 
 fn fast_catalog(supports_fast: bool) -> Catalog {
-    let mut agent_catalog = ready(Agent::Codex, "m1");
+    let mut agent_catalog = ready(Agent::Pi, "m1");
     agent_catalog.models[0].supports_fast = supports_fast;
     catalog_of(agent_catalog)
 }
 
 #[test]
 fn fast_is_refused_for_a_listed_model_without_a_fast_tier() {
-    let mut config = role(Agent::Codex, "m1", Effort::Low);
+    let mut config = role(Agent::Pi, "m1", Effort::Low);
     config.fast = true;
     let error = ensure_listed(&fast_catalog(false), &config, "Gerar questões").unwrap_err();
     assert!(error.to_string().contains("modo rápido"), "{error}");
@@ -403,17 +265,17 @@ fn fast_is_refused_for_a_listed_model_without_a_fast_tier() {
 
 #[test]
 fn fast_is_allowed_for_a_model_with_a_fast_tier() {
-    let mut config = role(Agent::Codex, "m1", Effort::Low);
+    let mut config = role(Agent::Pi, "m1", Effort::Low);
     config.fast = true;
     assert!(ensure_listed(&fast_catalog(true), &config, "Gerar questões").is_ok());
 }
 
 #[test]
 fn fast_is_allowed_when_the_list_is_unavailable() {
-    let mut config = role(Agent::Claude, "opus", Effort::Low);
+    let mut config = role(Agent::Pi, "opus", Effort::Low);
     config.fast = true;
     let unavailable = AgentCatalog {
-        agent: Agent::Claude,
+        agent: Agent::Pi,
         status: CatalogStatus::Unavailable {
             reason: "x".to_owned(),
         },
@@ -424,14 +286,12 @@ fn fast_is_allowed_when_the_list_is_unavailable() {
 
 #[test]
 fn a_catalog_for_an_old_cli_path_does_not_supply_editor_choices() {
-    let (cache, _) = cache_with(ready(Agent::Codex, "m1"), Duration::ZERO);
+    let (cache, _) = cache_with(ready(Agent::Pi, "m1"), Duration::ZERO);
     cache.get(&CliPaths::default());
     let changed = CliPaths {
-        codex: Some("/opt/new-codex".into()),
-        claude: None,
-        pi: None,
+        pi: Some("/opt/new-pi".into()),
     };
-    let config = role(Agent::Codex, "new-model", Effort::Low);
+    let config = role(Agent::Pi, "new-model", Effort::Low);
 
     assert_eq!(
         cache.role_options(&changed, &config),
@@ -440,22 +300,20 @@ fn a_catalog_for_an_old_cli_path_does_not_supply_editor_choices() {
 }
 
 #[test]
-fn fallback_efforts_follow_each_agents_cli() {
-    assert_eq!(fallback_efforts(Agent::Pi), Effort::ALL);
-    use Effort::{High, Low, Max, Medium, Xhigh};
-    assert_eq!(
-        fallback_efforts(Agent::Codex),
-        [Low, Medium, High, Xhigh, Max]
-    );
-    assert_eq!(
-        fallback_efforts(Agent::Claude),
-        [Low, Medium, High, Xhigh, Max]
-    );
+fn fallback_efforts_offer_every_effort() {
+    assert_eq!(fallback_efforts(), Effort::ALL);
+}
+
+#[test]
+fn fast_stays_hidden_because_pi_has_no_fast_tier() {
+    let config = role(Agent::Pi, "m1", Effort::Low);
+
+    assert!(!Catalog::default().role_options(&config).show_fast);
 }
 
 #[test]
 fn a_model_with_no_efforts_offers_other_models_efforts_in_rank_order() {
-    let mut list = ready(Agent::Codex, "bare");
+    let mut list = ready(Agent::Pi, "bare");
     list.models[0].efforts.clear();
     list.models.extend([
         ModelOption {
@@ -471,7 +329,7 @@ fn a_model_with_no_efforts_offers_other_models_efforts_in_rank_order() {
             supports_fast: false,
         },
     ]);
-    let config = role(Agent::Codex, "bare", Effort::Max);
+    let config = role(Agent::Pi, "bare", Effort::Max);
 
     assert_eq!(
         catalog_of(list).role_options(&config).efforts,
@@ -481,69 +339,34 @@ fn a_model_with_no_efforts_offers_other_models_efforts_in_rank_order() {
 
 #[test]
 fn model_switch_keeps_a_supported_effort() {
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let config = role(Agent::Codex, "old", Effort::High);
+    let catalog = catalog_of(ready(Agent::Pi, "m1"));
+    let config = role(Agent::Pi, "old", Effort::High);
     let next = catalog.change_role(&config, &RoleChange::Model { model: "m1".into() });
 
-    assert_eq!(next, role(Agent::Codex, "m1", Effort::High));
+    assert_eq!(next, role(Agent::Pi, "m1", Effort::High));
 }
 
 #[test]
 fn an_equidistant_effort_switch_chooses_the_higher_effort() {
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let config = role(Agent::Codex, "old", Effort::Medium);
+    let catalog = catalog_of(ready(Agent::Pi, "m1"));
+    let config = role(Agent::Pi, "old", Effort::Medium);
     let next = catalog.change_role(&config, &RoleChange::Model { model: "m1".into() });
 
     assert_eq!(next.effort, Effort::High);
 }
 
 #[test]
-fn model_switch_clears_fast_when_the_next_model_has_no_fast_tier() {
-    let catalog = fast_catalog(false);
-    let mut config = role(Agent::Codex, "old", Effort::High);
-    config.fast = true;
-    let next = catalog.change_role(&config, &RoleChange::Model { model: "m1".into() });
-
-    assert!(!next.fast);
-}
-
-#[test]
-fn model_switch_keeps_fast_when_the_next_model_supports_it() {
-    let catalog = fast_catalog(true);
-    let mut config = role(Agent::Codex, "old", Effort::High);
-    config.fast = true;
-    let next = catalog.change_role(&config, &RoleChange::Model { model: "m1".into() });
-
-    assert!(next.fast);
-}
-
-#[test]
 fn agent_switch_without_a_list_leaves_the_model_for_the_user_to_type() {
-    let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let mut config = role(Agent::Codex, "m1", Effort::Max);
-    config.fast = true;
-    let next = catalog.change_role(
-        &config,
-        &RoleChange::Agent {
-            agent: Agent::Claude,
-        },
-    );
+    let config = role(Agent::Pi, "m1", Effort::Max);
+    let next = Catalog::default().change_role(&config, &RoleChange::Agent { agent: Agent::Pi });
 
-    assert_eq!(next, role(Agent::Claude, "", Effort::Max));
-}
-
-#[test]
-fn fast_stays_visible_when_model_support_is_unknown() {
-    let catalog = Catalog::default();
-    let config = role(Agent::Codex, "m1", Effort::Low);
-
-    assert!(catalog.role_options(&config).show_fast);
+    assert_eq!(next, role(Agent::Pi, "", Effort::Max));
 }
 
 #[test]
 fn a_model_typed_without_a_list_keeps_its_effort() {
     let catalog = Catalog::default();
-    let config = role(Agent::Claude, "old", Effort::Max);
+    let config = role(Agent::Pi, "old", Effort::Max);
 
     let next = catalog.change_role(
         &config,
@@ -551,5 +374,5 @@ fn a_model_typed_without_a_list_keeps_its_effort() {
             model: "new".into(),
         },
     );
-    assert_eq!(next, role(Agent::Claude, "new", Effort::Max));
+    assert_eq!(next, role(Agent::Pi, "new", Effort::Max));
 }

@@ -41,7 +41,7 @@ pub struct GenerationInfo {
     pub effort: Effort,
     pub started_at: String,
     pub duration_ms: u64,
-    /// Reported by Claude only.
+    /// Reported by the CLI, when it does.
     pub cost_usd: Option<f64>,
 }
 

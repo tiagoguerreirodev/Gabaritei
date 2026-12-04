@@ -1,4 +1,4 @@
-//! Runs one AI job through a local CLI (`claude -p` or `codex exec`).
+//! Runs one AI job through the local `pi` CLI.
 //!
 //! Every run gets a fresh temporary working folder (attachments copied in, the JSON schema
 //! written to a file). The CLI is spawned without a shell, with the prompt on stdin, in its own
@@ -222,7 +222,7 @@ impl Progress {
 pub struct JobOutput {
     /// The final JSON the agent returned.
     pub value: Value,
-    /// Cost in US dollars, if the CLI reports it (Claude does; Codex doesn't).
+    /// Cost in US dollars, if the CLI reports it (Pi reports none).
     pub cost_usd: Option<f64>,
     pub duration_ms: u64,
 }
@@ -252,10 +252,6 @@ pub enum RunError {
     InvalidOutput(String),
     #[error("Não foi possível preparar os arquivos da execução: {0}")]
     Workspace(String),
-    #[error(
-        "O Codex não consegue ler anexos com isolamento nesta instalação. Use o Claude Code ou remova os anexos."
-    )]
-    CodexAttachmentSandboxUnavailable,
 }
 
 impl From<RunError> for AppError {

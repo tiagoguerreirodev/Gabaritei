@@ -1,4 +1,4 @@
-//! AI jobs run through the local `claude` and `codex` CLIs: runner, prompts, schemas and roles.
+//! AI jobs run through the local `pi` CLI: runner, prompts, schemas and roles.
 //!
 //! Never calls provider APIs or touches CLI credentials (AGENTS.md rule 2).
 //! The runner (#14) is here; roles, generation and the other jobs build on it (#15–#20).
@@ -7,8 +7,6 @@
 pub(crate) mod agent;
 pub(crate) mod blind_check;
 pub(crate) mod catalog;
-mod claude;
-mod codex;
 pub(crate) mod discovery;
 pub(crate) mod draft;
 pub(crate) mod draft_files;

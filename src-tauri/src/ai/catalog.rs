@@ -4,8 +4,6 @@
 //! demand. A source that can't answer reports [`CatalogStatus::Unavailable`] with a pt-BR reason,
 //! so the UI falls back to free text instead of failing.
 
-pub mod claude;
-pub mod codex;
 pub mod pi;
 
 use crate::sync::lock;
@@ -31,7 +29,7 @@ pub struct ModelOption {
     /// The name shown in the UI.
     pub label: String,
     pub efforts: Vec<Effort>,
-    /// Whether the model has a Fast Mode tier (Codex only; the Claude list is never ready).
+    /// Whether the model has a Fast Mode tier (no Pi model has one yet).
     pub supports_fast: bool,
 }
 
@@ -123,19 +121,14 @@ impl Catalog {
 
     fn show_fast(&self, config: &RoleConfig) -> bool {
         match config.agent {
-            Agent::Claude => true,
             // Pi 1.7 has no Fast tier (docs/ai-cli.md), so its checkbox stays hidden.
             Agent::Pi => false,
-            Agent::Codex => self
-                .ready_list(config.agent)
-                .and_then(|list| list.find_model(&config.model))
-                .is_none_or(|model| model.supports_fast),
         }
     }
 
     fn effort_options(&self, config: &RoleConfig) -> Vec<Effort> {
         let Some(list) = self.ready_list(config.agent) else {
-            return fallback_efforts(config.agent);
+            return fallback_efforts();
         };
         if let Some(model) = list.find_model(&config.model)
             && !model.efforts.is_empty()
@@ -152,7 +145,7 @@ impl Catalog {
             })
             .collect();
         if reported.is_empty() {
-            fallback_efforts(config.agent)
+            fallback_efforts()
         } else {
             reported
         }
@@ -179,11 +172,8 @@ impl AgentCatalog {
     }
 }
 
-fn fallback_efforts(agent: Agent) -> Vec<Effort> {
-    Effort::ALL
-        .into_iter()
-        .filter(|&effort| agent.supports_effort(effort))
-        .collect()
+fn fallback_efforts() -> Vec<Effort> {
+    Effort::ALL.to_vec()
 }
 
 fn closest_effort(supported: &[Effort], wanted: Effort) -> Effort {

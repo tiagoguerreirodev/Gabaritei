@@ -35,8 +35,8 @@ export default function AgentsSection(props: {
     <section class="card card-wide" aria-labelledby="agents-title">
       <h2 id="agents-title">Agentes</h2>
       <p class="muted">
-        O Gabaritei usa os programas <code>claude</code> e <code>codex</code> já instalados e com
-        login feito neste computador. Deixe o caminho em branco para detectar sozinho.
+        O Gabaritei usa o programa <code>pi</code> já instalado neste computador, com o login do
+        ChatGPT feito abaixo. Deixe o caminho em branco para detectar sozinho.
       </p>
       <For each={agents}>
         {(agent) => {

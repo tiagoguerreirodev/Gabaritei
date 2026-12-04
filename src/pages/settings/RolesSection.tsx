@@ -2,13 +2,7 @@ import { InlineError } from "../../components/states";
 import { For, Show } from "solid-js";
 import type { Role } from "../../bindings/Role";
 import { refreshCatalog, type RoleEditor } from "../../catalog";
-import {
-  AgentField,
-  CatalogNotice,
-  EffortField,
-  FastField,
-  ModelField,
-} from "../../components/ModelOptions";
+import { CatalogNotice, EffortField, FastField, ModelField } from "../../components/ModelOptions";
 import { roleLabels } from "../../labels";
 
 /** Agent, model, effort for each of the four roles. */
@@ -33,7 +27,6 @@ export default function RolesSection(props: {
           <thead>
             <tr>
               <th scope="col">Função</th>
-              <th scope="col">Agente</th>
               <th scope="col">Modelo</th>
               <th scope="col">Esforço</th>
             </tr>
@@ -48,9 +41,6 @@ export default function RolesSection(props: {
                       {name}
                       <span class="muted caption">{roleLabels[role].hint}</span>
                     </th>
-                    <td>
-                      <AgentField label={name} editor={editor} />
-                    </td>
                     <td>
                       <ModelField label={name} editor={editor} />
                     </td>

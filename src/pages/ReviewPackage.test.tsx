@@ -19,8 +19,8 @@ const summary: DraftSummary = {
   boolean: 1,
   requestedFormat: null,
   board: "Cebraspe",
-  generator: { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh" },
-  checker: { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh" },
+  generator: { agent: "pi", model: "gpt-6.2-sol", effort: "xhigh" },
+  checker: { agent: "pi", model: "gpt-6.2-sol", effort: "xhigh" },
   durationMs: 41_000,
   costUsd: null,
   lines: [

@@ -23,9 +23,9 @@ struct World {
     other_option: String,
 }
 
-/// A fake `codex exec` that records its prompt and answers with `answer.json`.
+/// A fake `pi` that records its prompt and answers with `answer.json`.
 #[cfg(unix)]
-fn fake_codex(dir: &Path) -> PathBuf {
+fn fake_pi(dir: &Path) -> PathBuf {
     crate::ai::runner::tests::write_script(
         dir,
         "pi",
@@ -77,14 +77,13 @@ fn world(answer: impl FnOnce(&str, &str) -> Value) -> World {
         answer(&label_of(&old_key), &label_of(&other_option)).to_string(),
     )
     .unwrap();
-    let cli = fake_codex(dir.path());
+    let cli = fake_pi(dir.path());
     World {
         dir,
         db,
         secrets,
         jobs: OnDemand::default(),
-        clis: ResolvedClis::new(None, None)
-            .with_pi(Some(cli), std::path::PathBuf::from("/pi-agent")),
+        clis: ResolvedClis::new(Some(cli), std::path::PathBuf::from("/pi-agent")),
         question_id,
         old_key,
         other_option,

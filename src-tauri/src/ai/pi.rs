@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::REMNOTE_SERVER;
-use super::agent::Effort;
 use super::runner::{
     JobSpec, Parser, Plan, Progress, ProgressKind, RemNoteAccess, RunError, Workdir,
     read_only_tools,
@@ -49,7 +48,7 @@ pub(super) fn plan(spec: &JobSpec, work: &Workdir) -> Result<Plan, RunError> {
         "--model".into(),
         spec.model.clone(),
         "--thinking".into(),
-        thinking_level(spec.effort).into(),
+        spec.effort.as_str().into(),
     ]);
     if spec.web {
         tools.extend(WEB_TOOLS.iter().map(|tool| (*tool).to_owned()));
@@ -118,17 +117,6 @@ fn mcp_tool_name(tool: &str) -> String {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
     format!("mcp__{REMNOTE_SERVER}__{tool}")
-}
-
-fn thinking_level(effort: Effort) -> &'static str {
-    match effort {
-        Effort::Low => "low",
-        Effort::Medium => "medium",
-        Effort::High => "high",
-        Effort::Xhigh => "xhigh",
-        // Pi's scale stops at `max`.
-        Effort::Max | Effort::Ultra => "max",
-    }
 }
 
 fn path_text(path: impl Into<PathBuf>) -> String {

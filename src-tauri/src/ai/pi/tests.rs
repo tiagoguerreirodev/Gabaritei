@@ -1,5 +1,6 @@
 use super::*;
 use crate::ai::agent::Agent;
+use crate::ai::agent::Effort;
 
 fn schema() -> Value {
     json!({ "type": "object", "properties": { "answer": { "type": "string" } } })

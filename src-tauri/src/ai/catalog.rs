@@ -6,6 +6,7 @@
 
 pub mod claude;
 pub mod codex;
+pub mod pi;
 
 use crate::sync::lock;
 use std::cmp::Reverse;
@@ -121,12 +122,15 @@ impl Catalog {
     }
 
     fn show_fast(&self, config: &RoleConfig) -> bool {
-        if config.agent != Agent::Codex {
-            return true;
+        match config.agent {
+            Agent::Claude => true,
+            // Pi 1.7 has no Fast tier (docs/ai-cli.md), so its checkbox stays hidden.
+            Agent::Pi => false,
+            Agent::Codex => self
+                .ready_list(config.agent)
+                .and_then(|list| list.find_model(&config.model))
+                .is_none_or(|model| model.supports_fast),
         }
-        self.ready_list(config.agent)
-            .and_then(|list| list.find_model(&config.model))
-            .is_none_or(|model| model.supports_fast)
     }
 
     fn effort_options(&self, config: &RoleConfig) -> Vec<Effort> {

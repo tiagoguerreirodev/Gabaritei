@@ -294,6 +294,13 @@ Other facts worth keeping:
 
 - Use `--no-session` so runs write nothing to the agent dir, `--no-context-files` so the temp
   folder's `AGENTS.md`/`CLAUDE.md` can't leak in, and `--offline` to skip startup network work.
+- **Roles on Pi (#99).** `src-tauri/src/ai/catalog/pi.rs` runs `pi --list-models openai-codex` with
+  the agent dir and reads the table by its header (`provider`, `model`, `thinking`), keeping rows
+  of that provider. The columns are assumed from Pi's table; no real output was recorded yet
+  (#94), so check them against a run. A model with `thinking no` offers only `off`; the others
+  offer every level (`off`, `minimal`, `low` … `max`, 1:1 with `--thinking`). Pi has no Fast tier,
+  so the checkbox is hidden. `load_roles` converts saved Codex roles to Pi (`ultra` → `max`) and
+  Claude roles to the default, writing the result back once.
 - **Finding Pi (#95).** The version can't tell Pi from the Debian `pi` (the real Pi 1.6.1 and Debian's
   both print `1.x.y`), so discovery runs `pi auth --help` and requires `pi auth login` in the
   output. Login state is `pi auth check --provider openai-codex --no-refresh` (exit 0 = logged

@@ -10,7 +10,7 @@ use super::settings;
 use crate::db::Database;
 use crate::error::AppResult;
 
-/// Model every role starts with (the owner's choice: GPT-6.2-Sol on Codex, extra-high effort).
+/// Model every role starts with (the owner's choice: GPT-6.2-Sol on Pi, extra-high thinking).
 pub const DEFAULT_MODEL: &str = "gpt-6.2-sol";
 
 /// What an AI job is for.
@@ -59,7 +59,7 @@ pub struct RoleConfig {
 impl RoleConfig {
     pub(crate) fn default_config() -> Self {
         Self {
-            agent: Agent::Codex,
+            agent: Agent::Pi,
             model: DEFAULT_MODEL.to_owned(),
             effort: Effort::Xhigh,
             fast: false,
@@ -79,7 +79,7 @@ pub struct RoleSettings {
 }
 
 impl Default for RoleSettings {
-    /// Every role starts on Codex with `gpt-6.2-sol` at extra-high effort.
+    /// Every role starts on Pi with `gpt-6.2-sol` at extra-high thinking.
     fn default() -> Self {
         Self {
             generate: RoleConfig::default_config(),
@@ -91,6 +91,29 @@ impl Default for RoleSettings {
 }
 
 impl RoleSettings {
+    /// Settings saved by an older build, moved onto Pi. A Codex role keeps its model and effort
+    /// (Pi has no Fast Mode); a Claude role has no OpenAI model, so it gets the default. The flag
+    /// says whether anything changed.
+    pub(crate) fn converted_to_pi(self) -> (Self, bool) {
+        let convert = |config: RoleConfig| match config.agent {
+            Agent::Pi => config,
+            Agent::Codex => RoleConfig {
+                agent: Agent::Pi,
+                fast: false,
+                ..config
+            },
+            Agent::Claude => RoleConfig::default_config(),
+        };
+        let converted = Self {
+            generate: convert(self.generate.clone()),
+            blind_check: convert(self.blind_check.clone()),
+            recheck: convert(self.recheck.clone()),
+            explain: convert(self.explain.clone()),
+        };
+        let changed = converted != self;
+        (converted, changed)
+    }
+
     pub fn get(&self, role: Role) -> &RoleConfig {
         match role {
             Role::Generate => &self.generate,
@@ -158,10 +181,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_role_defaults_to_codex_gpt_6_2_sol_at_extra_high() {
+    fn every_role_defaults_to_pi_gpt_6_2_sol_at_extra_high() {
         let settings = RoleSettings::default();
         for (role, config) in settings.all_roles() {
-            assert_eq!(config.agent, Agent::Codex, "{role:?}");
+            assert_eq!(config.agent, Agent::Pi, "{role:?}");
             assert_eq!(config.model, "gpt-6.2-sol", "{role:?}");
             assert_eq!(config.effort, Effort::Xhigh, "{role:?}");
         }

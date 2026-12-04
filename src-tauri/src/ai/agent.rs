@@ -28,7 +28,7 @@ impl Agent {
     }
 
     pub(super) fn supports_effort(self, effort: Effort) -> bool {
-        self != Self::Claude || effort != Effort::Ultra
+        self == Self::Pi || !matches!(effort, Effort::Off | Effort::Minimal)
     }
 
     /// The executable's base name (without a platform extension).
@@ -46,30 +46,36 @@ impl Agent {
     }
 }
 
-/// Reasoning effort. Both CLIs accept these names (verified in `docs/ai-cli.md`).
+/// Reasoning effort, named like Pi's thinking levels (verified in `docs/ai-cli.md`). Claude Code
+/// and Codex accept the levels from `low` up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum Effort {
+    /// Pi only.
+    Off,
+    /// Pi only.
+    Minimal,
     Low,
     Medium,
     High,
     /// "Extra alto" in the UI.
     Xhigh,
+    /// Also reads `ultra`, the Codex-only level that settings saved by older builds may hold.
+    #[serde(alias = "ultra")]
     Max,
-    /// Codex only; Claude's `--effort` stops at `max`.
-    Ultra,
 }
 
 impl Effort {
     /// Lowest to highest, for both the picker and its nearest supported choice.
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
+        Self::Off,
+        Self::Minimal,
         Self::Low,
         Self::Medium,
         Self::High,
         Self::Xhigh,
         Self::Max,
-        Self::Ultra,
     ];
 
     pub(super) fn rank(self) -> u8 {
@@ -78,12 +84,13 @@ impl Effort {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Off => "off",
+            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
             Self::Xhigh => "xhigh",
             Self::Max => "max",
-            Self::Ultra => "ultra",
         }
     }
 }
@@ -96,17 +103,15 @@ mod tests {
     fn names_match_what_the_clis_and_the_ui_use() {
         assert_eq!(serde_json::to_value(Agent::Codex).unwrap(), "codex");
         assert_eq!(serde_json::to_value(Effort::Xhigh).unwrap(), "xhigh");
-        assert_eq!(serde_json::to_value(Effort::Ultra).unwrap(), "ultra");
-        for effort in [
-            Effort::Low,
-            Effort::Medium,
-            Effort::High,
-            Effort::Xhigh,
-            Effort::Max,
-            Effort::Ultra,
-        ] {
+        for effort in Effort::ALL {
             let json = serde_json::to_value(effort).unwrap();
             assert_eq!(json, effort.as_str());
         }
+    }
+
+    #[test]
+    fn ultra_effort_becomes_max() {
+        let effort: Effort = serde_json::from_str("\"ultra\"").unwrap();
+        assert_eq!(effort, Effort::Max);
     }
 }

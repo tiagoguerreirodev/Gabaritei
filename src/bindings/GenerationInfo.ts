@@ -7,6 +7,6 @@ import type { Effort } from "./Effort";
  */
 export type GenerationInfo = { agent: Agent, model: string, effort: Effort, startedAt: string, durationMs: number, 
 /**
- * Reported by Claude only.
+ * Reported by the CLI, when it does.
  */
 costUsd: number | null, };

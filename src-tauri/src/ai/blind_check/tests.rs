@@ -50,7 +50,7 @@ fn resolutions(items: Vec<Value>) -> Value {
     json!({ "resolutions": items })
 }
 
-/// A fake `codex exec` that answers call N with `answer-N.json` and records each prompt in
+/// A fake `pi` that answers call N with `answer-N.json` and records each prompt in
 /// `stdin-N.txt`.
 #[cfg(unix)]
 fn fake_cli(dir: &Path, replies: &[Value]) -> PathBuf {
@@ -148,7 +148,7 @@ fn setup(package: Package, replies: &[Value]) -> Setup {
                 checker: None,
             },
             info: GenerationInfo {
-                agent: Agent::Codex,
+                agent: Agent::Pi,
                 model: roles.generate.model.clone(),
                 effort: Effort::Xhigh,
                 started_at: "2026-11-20T00:00:00.000Z".into(),
@@ -167,8 +167,7 @@ fn setup(package: Package, replies: &[Value]) -> Setup {
         db,
         secrets,
         draft_id: draft.id,
-        clis: ResolvedClis::new(None, None)
-            .with_pi(Some(cli), std::path::PathBuf::from("/pi-agent")),
+        clis: ResolvedClis::new(Some(cli), std::path::PathBuf::from("/pi-agent")),
     }
 }
 
@@ -713,39 +712,6 @@ mod pipeline {
     }
 
     #[test]
-    fn a_missing_checker_keeps_the_generated_draft_with_a_failure() {
-        let s = setup_pipeline(&[generated(vec![question("q1", "c")])]);
-        let mut job = request(1);
-        job.checker = Some(RoleConfig {
-            agent: Agent::Claude,
-            model: "sonnet".into(),
-            effort: Effort::Low,
-            fast: false,
-        });
-
-        let id = generate_and_check(
-            &s.db,
-            &s.secrets,
-            &s.runtime(),
-            &files_dir(&s),
-            job,
-            &CancelToken::new(),
-            &mut |_| {},
-        )
-        .unwrap();
-
-        let draft = only_draft(&s.db);
-        assert_eq!((draft.id.clone(), draft.status), (id, DraftStatus::Review));
-        assert_eq!(
-            draft.blind_check,
-            Some(BlindCheck::Failed(
-                "O Claude Code não foi encontrado. Confira Configurações › Agentes.".into(),
-            )),
-        );
-        assert_eq!(calls(s.dir.path()), 1);
-    }
-
-    #[test]
     fn checker_provenance_uses_the_injected_clocks() {
         let s = setup(
             package(vec![question("q1", "c")]),
@@ -947,8 +913,7 @@ if [ "$n" = 1 ]; then cp "$dir/answer-1.json" "$out"; else sleep 60; fi"#,
             ),
         );
         let mut s = setup_pipeline(&[]);
-        s.clis =
-            ResolvedClis::new(None, None).with_pi(Some(cli), std::path::PathBuf::from("/pi-agent"));
+        s.clis = ResolvedClis::new(Some(cli), std::path::PathBuf::from("/pi-agent"));
         let token = CancelToken::new();
         let canceller = token.clone();
         let counter = dir.path().join("counter");

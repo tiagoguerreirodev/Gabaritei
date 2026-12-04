@@ -8,35 +8,12 @@ import {
   unavailableReason,
   type RoleEditor,
 } from "../catalog";
-import { agentLabels, agents, effortLabels } from "../labels";
+import { effortLabels } from "../labels";
 
 interface FieldProps {
   /** Names the field for assistive technology, e.g. the role's name. */
   label: string;
   editor: RoleEditor;
-}
-
-export function AgentField(props: FieldProps) {
-  return (
-    <select
-      class="input"
-      aria-label={`Agente: ${props.label}`}
-      disabled={props.editor.changing()}
-      onChange={(event) => {
-        const agent = event.currentTarget.value as Agent;
-        event.currentTarget.value = props.editor.value().agent;
-        void props.editor.change({ kind: "agent", agent });
-      }}
-    >
-      <For each={agents}>
-        {(agent) => (
-          <option value={agent} selected={agent === props.editor.value().agent}>
-            {agentLabels[agent]}
-          </option>
-        )}
-      </For>
-    </select>
-  );
 }
 
 /** Model of a role: a list from the agent's CLI, or free text when the agent offers no list. */
@@ -136,11 +113,6 @@ export function FastField(props: FieldProps) {
           Modo rápido
         </label>
       </div>
-      <Show when={value().agent === "claude"}>
-        <p class="muted" role="note">
-          Exige uso extra ativado na conta Claude; sem isso, roda no modo normal.
-        </p>
-      </Show>
     </Show>
   );
 }

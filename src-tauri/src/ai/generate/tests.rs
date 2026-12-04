@@ -29,9 +29,9 @@ fn package(questions: Vec<serde_json::Value>) -> String {
     json!({ "questions": questions, "notes": [] }).to_string()
 }
 
-/// A fake `codex exec` that answers with `answer` (a file's raw contents).
+/// A fake `pi` that answers with `answer` (a file's raw contents).
 #[cfg(unix)]
-fn fake_codex(dir: &Path, answer: &str) -> PathBuf {
+fn fake_pi(dir: &Path, answer: &str) -> PathBuf {
     let answer_file = dir.join("answer.json");
     std::fs::write(&answer_file, answer).unwrap();
     crate::ai::runner::tests::write_script(
@@ -54,7 +54,7 @@ fn setup(cli: &Path) -> (Database, Secrets, ResolvedClis) {
     (
         Database::open_in_memory().unwrap(),
         Secrets::memory(),
-        ResolvedClis::new(None, None).with_pi(
+        ResolvedClis::new(
             Some(cli.to_path_buf()),
             std::path::PathBuf::from("/pi-agent"),
         ),
@@ -118,7 +118,7 @@ mod pipeline {
     #[test]
     fn a_good_package_becomes_a_draft_with_provenance() {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(
+        let cli = fake_pi(
             dir.path(),
             &package(vec![
                 multiple("q1", "Primeira questão?"),
@@ -157,7 +157,7 @@ mod pipeline {
 
     fn invalid_generation() -> (Database, AppError) {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(dir.path(), "isto não é json");
+        let cli = fake_pi(dir.path(), "isto não é json");
         let (db, secrets, clis) = setup(&cli);
         let error = run(&db, &secrets, &clis, request(1)).unwrap_err();
         (db, error)
@@ -180,7 +180,7 @@ mod pipeline {
         let dir = tempfile::tempdir().unwrap();
         let mut bad = multiple("q1", "Questão?");
         bad["difficulty"] = json!("média");
-        let cli = fake_codex(dir.path(), &package(vec![bad]));
+        let cli = fake_pi(dir.path(), &package(vec![bad]));
         let (db, secrets, clis) = setup(&cli);
         assert!(run(&db, &secrets, &clis, request(1)).is_err());
         assert_eq!(draft_count(&db), 0);
@@ -189,7 +189,7 @@ mod pipeline {
     #[test]
     fn the_wrong_number_of_questions_is_rejected_with_a_clear_message() {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(
+        let cli = fake_pi(
             dir.path(),
             &package(vec![multiple("q1", "A?"), multiple("q2", "B?")]),
         );
@@ -207,7 +207,7 @@ mod pipeline {
     #[test]
     fn a_question_already_in_the_bank_is_flagged_as_a_duplicate() {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(
+        let cli = fake_pi(
             dir.path(),
             &package(vec![
                 multiple("q1", "Questão repetida?"),
@@ -240,7 +240,7 @@ mod pipeline {
         let dir = tempfile::tempdir().unwrap();
         let mut four_options = multiple("q1", "Questão com defeito?");
         four_options["options"].as_array_mut().unwrap().pop();
-        let cli = fake_codex(dir.path(), &package(vec![four_options]));
+        let cli = fake_pi(dir.path(), &package(vec![four_options]));
         let (db, secrets, clis) = setup(&cli);
         let draft = run(&db, &secrets, &clis, request(1)).unwrap();
         let check = db.with(|conn| check_draft(conn, &draft)).unwrap();
@@ -263,7 +263,7 @@ mod pipeline {
         repeated["options"][2]["text"] = json!("Segundo o \"princípio\" SEGREDO-OPCAO");
         repeated["options"][3]["id"] = json!("SEGREDO-ID");
         repeated["options"][4]["id"] = json!("SEGREDO-ID");
-        let cli = fake_codex(dir.path(), &package(vec![repeated]));
+        let cli = fake_pi(dir.path(), &package(vec![repeated]));
         let (db, secrets, clis) = setup(&cli);
         let draft = run(&db, &secrets, &clis, request(1)).unwrap();
         let check = db.with(|conn| check_draft(conn, &draft)).unwrap();
@@ -293,7 +293,7 @@ mod pipeline {
     #[test]
     fn the_requested_format_is_enforced() {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(
+        let cli = fake_pi(
             dir.path(),
             &package(vec![multiple("q1", "A?"), boolean("q2", "B.")]),
         );
@@ -348,7 +348,7 @@ mod pipeline {
 
     fn generation_with_attachment_and_override() -> (tempfile::TempDir, Database, Draft) {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(dir.path(), &package(vec![multiple("q1", "A?")]));
+        let cli = fake_pi(dir.path(), &package(vec![multiple("q1", "A?")]));
         let (db, secrets, clis) = setup(&cli);
         let attachment = dir.path().join("Lei 8.112.md");
         std::fs::write(&attachment, "texto").unwrap();
@@ -389,7 +389,7 @@ mod pipeline {
     #[test]
     fn remnote_as_a_source_needs_it_switched_on_in_settings() {
         let dir = tempfile::tempdir().unwrap();
-        let cli = fake_codex(dir.path(), &package(vec![multiple("q1", "A?")]));
+        let cli = fake_pi(dir.path(), &package(vec![multiple("q1", "A?")]));
         let (db, secrets, clis) = setup(&cli);
         let mut job = request(1);
         job.sources.remnote = true;
@@ -417,7 +417,7 @@ mod request_form {
         for model in ["", "-x", "dois nomes"] {
             let mut bad = request(1);
             bad.generator = Some(RoleConfig {
-                agent: crate::ai::agent::Agent::Codex,
+                agent: crate::ai::agent::Agent::Pi,
                 model: model.into(),
                 effort: crate::ai::agent::Effort::Low,
                 fast: false,

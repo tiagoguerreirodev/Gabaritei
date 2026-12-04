@@ -30,13 +30,11 @@ pub(super) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Folders that commonly hold the CLIs, relative to the home folder.
 const HOME_SUBDIRS: &[&str] = &[
     ".local/bin",
-    ".claude/local",
     ".npm-global/bin",
     ".bun/bin",
     ".volta/bin",
     ".cargo/bin",
     "AppData/Roaming/npm",
-    "AppData/Local/Programs/claude",
     "AppData/Local/Microsoft/WinGet/Links",
 ];
 
@@ -159,28 +157,9 @@ pub(super) fn spawn_retrying(command: &mut Command) -> std::io::Result<std::proc
     }
 }
 
-/// Runs a short probe command with a timeout, with no stdin. Keeps up to 1 MiB of output.
-pub(super) fn capture(cli: &Path, args: &[&str]) -> Option<Captured> {
-    capture_limited(cli, args, 1 << 20)
-}
-
-/// Like [`capture`], keeping at most `limit` bytes of each stream. Output past the limit is read
-/// and discarded, so a chatty child can't block on a full pipe.
-pub(super) fn capture_limited(cli: &Path, args: &[&str], limit: u64) -> Option<Captured> {
-    capture_with(cli, args, limit, PROBE_TIMEOUT)
-}
-
-/// Like [`capture_limited`], with a custom timeout.
-pub(super) fn capture_with(
-    cli: &Path,
-    args: &[&str],
-    limit: u64,
-    timeout: Duration,
-) -> Option<Captured> {
-    capture_with_env(cli, args, &[], limit, timeout)
-}
-
-/// Like [`capture_with`], setting environment variables on the child.
+/// Runs a short probe command with a timeout, with no stdin, setting environment variables on
+/// the child. Keeps at most `limit` bytes of each stream; output past the limit is read and
+/// discarded, so a chatty child can't block on a full pipe.
 pub(super) fn capture_with_env(
     cli: &Path,
     args: &[&str],
@@ -247,7 +226,7 @@ fn read_all(reader: &mut impl std::io::Read, limit: u64) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// First non-empty line of the version output, e.g. `2.1.329 (Claude Code)`.
+/// First non-empty line of the version output, e.g. `1.7.0`.
 fn first_line(text: &str) -> Option<String> {
     text.lines()
         .map(str::trim)
@@ -255,16 +234,9 @@ fn first_line(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Login state from the CLI's own status command. `claude auth status` prints JSON with
-/// `loggedIn`; `codex login status` and `pi auth check` exit 0 only when logged in.
+/// Login state from the CLI's own status command: `pi auth check` exits 0 only when logged in.
 fn login_state(agent: Agent, cli: &Path, pi_agent_dir: &Path) -> Option<bool> {
     match agent {
-        Agent::Claude => {
-            let out = capture(cli, &["auth", "status"])?;
-            let value: serde_json::Value = serde_json::from_str(out.stdout.trim()).ok()?;
-            value.get("loggedIn")?.as_bool()
-        }
-        Agent::Codex => capture(cli, &["login", "status"]).map(|out| out.success),
         Agent::Pi => capture_pi(cli, pi_agent_dir, &PI_AUTH_CHECK).map(|out| out.success),
     }
 }
@@ -281,14 +253,6 @@ const PI_AUTH_CHECK: [&str; 5] = [
 /// Marker in `pi auth --help`. Version numbers can't tell Pi from other programs named `pi`
 /// (the one Debian ships also prints `1.x.y`), so we ask for a command only Pi has.
 const PI_AUTH_HELP_MARKER: &str = "pi auth login";
-
-/// Runs a probe; Pi gets its private agent folder, the others need nothing extra.
-fn capture_for(agent: Agent, cli: &Path, pi_agent_dir: &Path, args: &[&str]) -> Option<Captured> {
-    match agent {
-        Agent::Pi => capture_pi(cli, pi_agent_dir, args),
-        Agent::Claude | Agent::Codex => capture(cli, args),
-    }
-}
 
 /// Runs Pi with its private agent folder, so it never reads the user's own `~/.pi`.
 fn capture_pi(cli: &Path, pi_agent_dir: &Path, args: &[&str]) -> Option<Captured> {
@@ -332,7 +296,7 @@ pub fn cli_test(agent: Agent, custom: Option<&Path>, pi_agent_dir: &Path) -> Cli
             message: "Pi: o programa `pi` encontrado não é o Pi.".to_owned(),
         };
     }
-    let version = capture_for(agent, &cli, pi_agent_dir, &["--version"])
+    let version = capture_pi(&cli, pi_agent_dir, &["--version"])
         .filter(|out| out.success)
         .and_then(|out| first_line(&out.stdout).or_else(|| first_line(&out.stderr)));
     let logged_in = version
@@ -382,11 +346,6 @@ fn not_found_message(agent: Agent, custom_given: bool) -> String {
 fn not_logged_in_message(agent: Agent) -> String {
     match agent {
         Agent::Pi => "Pi: instalado, mas sem login. Use Entrar com ChatGPT.".to_owned(),
-        Agent::Claude | Agent::Codex => format!(
-            "{}: instalado, mas sem login. Entre pelo terminal ({} login).",
-            agent.label(),
-            agent.binary()
-        ),
     }
 }
 
@@ -397,15 +356,15 @@ mod tests {
     #[test]
     fn the_override_comes_first_then_path_then_the_usual_folders() {
         let list = candidates(
-            Agent::Codex,
-            Some(Path::new("/custom/codex")),
+            Agent::Pi,
+            Some(Path::new("/custom/pi")),
             Some(std::env::join_paths(["/a", "/b"]).unwrap()),
             Some(PathBuf::from("/home/u")),
         );
-        assert_eq!(list[0], Path::new("/custom/codex"));
+        assert_eq!(list[0], Path::new("/custom/pi"));
         // Every file name of a folder is tried (`.exe` before `.cmd` on Windows) before the
         // next folder.
-        let names = file_names(Agent::Codex);
+        let names = file_names(Agent::Pi);
         let first = names.len();
         for (i, name) in names.iter().enumerate() {
             assert_eq!(list[1 + i], Path::new("/a").join(name));
@@ -419,19 +378,14 @@ mod tests {
     #[test]
     fn a_short_path_still_finds_the_homebrew_install() {
         // A Finder-launched app has PATH=/usr/bin:/bin; Homebrew lives elsewhere.
-        let list = candidates(
-            Agent::Claude,
-            None,
-            Some(OsString::from("/usr/bin:/bin")),
-            None,
-        );
+        let list = candidates(Agent::Pi, None, Some(OsString::from("/usr/bin:/bin")), None);
         assert!(list.iter().any(|p| p.starts_with("/opt/homebrew/bin")));
     }
 
     #[test]
     fn no_candidate_repeats() {
         let list = candidates(
-            Agent::Claude,
+            Agent::Pi,
             None,
             Some(OsString::from("/usr/local/bin")),
             None,
@@ -444,72 +398,10 @@ mod tests {
 
     #[test]
     fn a_missing_override_is_reported_instead_of_falling_back() {
-        assert_eq!(
-            find_cli(Agent::Claude, Some(Path::new("/no/such/claude"))),
-            None
-        );
-        let status = cli_test(
-            Agent::Claude,
-            Some(Path::new("/no/such/claude")),
-            Path::new(""),
-        );
+        assert_eq!(find_cli(Agent::Pi, Some(Path::new("/no/such/pi"))), None);
+        let status = cli_test(Agent::Pi, Some(Path::new("/no/such/pi")), Path::new(""));
         assert_eq!(status.path, None);
         assert!(status.message.contains("caminho informado"));
-    }
-
-    #[cfg(unix)]
-    fn claude_probe_result() -> CliStatus {
-        let dir = tempfile::tempdir().unwrap();
-        let fake = crate::ai::runner::tests::write_script(
-            dir.path(),
-            "claude",
-            r#"case "$1" in
-  --version) echo "9.9.9 (Claude Code)";;
-  auth) echo '{"loggedIn": false}';;
-esac"#,
-        );
-        cli_test(Agent::Claude, Some(&fake), Path::new(""))
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn cli_test_reads_the_claude_version() {
-        assert_eq!(
-            claude_probe_result().version.as_deref(),
-            Some("9.9.9 (Claude Code)")
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn cli_test_reads_the_claude_login_state() {
-        let status = claude_probe_result();
-        assert_eq!(status.logged_in, Some(false));
-        assert!(status.message.contains("sem login"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn codex_login_state_follows_the_exit_code() {
-        let dir = tempfile::tempdir().unwrap();
-        let logged_in = crate::ai::runner::tests::write_script(
-            dir.path(),
-            "codex",
-            r#"case "$1" in --version) echo "codex-cli 1.0.0";; login) exit 0;; esac"#,
-        );
-        assert_eq!(
-            cli_test(Agent::Codex, Some(&logged_in), Path::new("")).logged_in,
-            Some(true)
-        );
-        let logged_out = crate::ai::runner::tests::write_script(
-            dir.path(),
-            "codex2",
-            r#"case "$1" in --version) echo "codex-cli 1.0.0";; login) exit 1;; esac"#,
-        );
-        assert_eq!(
-            cli_test(Agent::Codex, Some(&logged_out), Path::new("")).logged_in,
-            Some(false)
-        );
     }
 
     /// A fake `pi`: its answers depend on the options the test passes.
@@ -646,7 +538,7 @@ esac"#,
         let script =
             crate::ai::runner::tests::write_script(dir.path(), "slow", "sleep 6 &\nsleep 6");
         let started = std::time::Instant::now();
-        let out = capture_with(&script, &[], 1 << 20, Duration::from_millis(300))
+        let out = capture_with_env(&script, &[], &[], 1 << 20, Duration::from_millis(300))
             .expect("the probe still reports");
         assert!(!out.success);
         assert!(
@@ -668,10 +560,16 @@ esac"#,
                     for round in 0..60 {
                         let script = crate::ai::runner::tests::write_script(
                             dir,
-                            &format!("codex-{thread}-{round}"),
+                            &format!("pi-{thread}-{round}"),
                             "exit 0",
                         );
-                        let out = capture(&script, &["login", "status"]);
+                        let out = capture_with_env(
+                            &script,
+                            &["auth", "check"],
+                            &[],
+                            1 << 20,
+                            PROBE_TIMEOUT,
+                        );
                         assert!(out.is_some_and(|out| out.success));
                     }
                 });

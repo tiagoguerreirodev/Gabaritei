@@ -54,7 +54,7 @@ fn draft_of(id: &str, questions: Vec<Value>, verdicts: Option<Vec<Verdict>>) -> 
                 checker: None,
             },
             info: GenerationInfo {
-                agent: Agent::Codex,
+                agent: Agent::Pi,
                 model: "gpt-6.2-sol".into(),
                 effort: Effort::Xhigh,
                 started_at: NOW.into(),

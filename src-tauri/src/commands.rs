@@ -589,10 +589,7 @@ pub const GENERATION_EVENT: &str = "generation-status";
 fn resolve_job_clis(db: &Database, paths: &AppPaths) -> AppResult<ResolvedClis> {
     let overrides = db.with(|conn| settings::load_cli_paths(conn))?;
     let resolve = |agent| discovery::find_cli(agent, overrides.get(agent).map(Path::new));
-    Ok(
-        ResolvedClis::new(resolve(Agent::Claude), resolve(Agent::Codex))
-            .with_pi(resolve(Agent::Pi), paths.pi_agent_dir()),
-    )
+    Ok(ResolvedClis::new(resolve(Agent::Pi), paths.pi_agent_dir()))
 }
 
 fn with_generation_runtime<T>(
@@ -903,6 +900,28 @@ mod tests {
         MockApp::new(db).call(cmd, args)
     }
 
+    /// A Pi source whose model list can never be read.
+    struct NoModelList;
+
+    impl crate::ai::catalog::CatalogSource for NoModelList {
+        fn agent(&self) -> Agent {
+            Agent::Pi
+        }
+
+        fn load(
+            &self,
+            _cli_paths: &crate::ai::settings::CliPaths,
+        ) -> crate::ai::catalog::AgentCatalog {
+            crate::ai::catalog::AgentCatalog {
+                agent: Agent::Pi,
+                status: crate::ai::catalog::CatalogStatus::Unavailable {
+                    reason: "O Pi não informa a lista de modelos.".to_owned(),
+                },
+                models: Vec::new(),
+            }
+        }
+    }
+
     /// A mock app with a database, for tests that send several commands in a row.
     struct MockApp {
         _data: tempfile::TempDir,
@@ -914,9 +933,7 @@ mod tests {
         fn new(db: Database) -> Self {
             Self::with_catalog(
                 db,
-                crate::ai::catalog::CatalogCache::new(vec![Box::new(
-                    crate::ai::catalog::claude::ClaudeSource,
-                )]),
+                crate::ai::catalog::CatalogCache::new(vec![Box::new(NoModelList)]),
             )
         }
 
@@ -1183,13 +1200,13 @@ mod tests {
         let catalog = app
             .call("ai_catalog", json!({ "refresh": false }))
             .expect("loads");
-        assert_eq!(catalog["agents"][0]["agent"], json!("claude"));
+        assert_eq!(catalog["agents"][0]["agent"], json!("pi"));
         assert_eq!(catalog["agents"][0]["status"]["kind"], json!("unavailable"));
         assert!(
             catalog["agents"][0]["status"]["reason"]
                 .as_str()
                 .unwrap()
-                .contains("Claude Code")
+                .contains("Pi não informa")
         );
         assert_eq!(catalog["agents"][0]["models"], json!([]));
     }
@@ -1549,7 +1566,7 @@ mod tests {
 
         let settings = app.call("ai_settings", json!({})).unwrap();
         let input = json!({
-            "cliPaths": { "pi": "/opt/new-pi", "codex": null, "claude": null },
+            "cliPaths": { "pi": "/opt/new-pi" },
             "roles": settings["roles"], "remnote": settings["remnote"],
         });
         app.call("save_ai_settings", json!({ "input": input }))
@@ -1626,10 +1643,14 @@ mod tests {
         cache.get(&settings::CliPaths::default());
         let app = MockApp::with_catalog(Database::open_in_memory().unwrap(), cache);
         assert_eq!(
-            app.call("ai_change_role", json!({
-                "config": { "agent": "codex", "model": "sonnet", "effort": "high", "fast": true },
-                "change": { "kind": "agent", "agent": "pi" }
-            })).unwrap(),
+            app.call(
+                "ai_change_role",
+                json!({
+                    "config": { "agent": "pi", "model": "sonnet", "effort": "high", "fast": true },
+                    "change": { "kind": "agent", "agent": "pi" }
+                })
+            )
+            .unwrap(),
             json!({ "agent": "pi", "model": "m1", "effort": "low", "fast": false }),
         );
     }

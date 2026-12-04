@@ -11,9 +11,9 @@ import { resetCatalog } from "../catalog";
 import { Toaster, dismissToast } from "../components/toasts";
 import Settings from "./Settings";
 
-const role = { agent: "codex", model: "gpt-6.2-sol", effort: "xhigh", fast: false } as const;
+const role = { agent: "pi", model: "gpt-6.2-sol", effort: "xhigh", fast: false } as const;
 const defaults: AiSettings = {
-  cliPaths: { claude: null, codex: null, pi: null },
+  cliPaths: { pi: null },
   roles: { generate: role, blindCheck: role, recheck: role, explain: role },
   remnote: { mode: "off", url: "", tools: [] },
   hasRemnoteToken: false,
@@ -75,7 +75,7 @@ function backend(
         return options;
       }
       case "ai_change_role":
-        return { ...role, agent: "claude", model: "" };
+        return role;
       case "save_ai_settings": {
         const { input } = args as { input: AiSettingsInput };
         stored = { ...input, hasRemnoteToken: stored.hasRemnoteToken };
@@ -90,11 +90,11 @@ function backend(
         return false;
       case "cli_test":
         return {
-          agent: "codex",
-          path: "/usr/bin/codex",
-          version: "codex-cli 0.171.0",
+          agent: "pi",
+          path: "/usr/bin/pi",
+          version: "1.7.0",
           loggedIn: true,
-          message: "Codex: pronto para uso.",
+          message: "Pi: pronto para uso.",
         };
       case "remnote_test":
         return {
@@ -112,7 +112,7 @@ function backend(
 const listed: Catalog = {
   agents: [
     {
-      agent: "codex",
+      agent: "pi",
       status: { kind: "ready" },
       models: [
         {
@@ -122,11 +122,6 @@ const listed: Catalog = {
           supportsFast: true,
         },
       ],
-    },
-    {
-      agent: "claude",
-      status: { kind: "unavailable", reason: "O Claude Code não informa a lista de modelos." },
-      models: [],
     },
   ],
 };
@@ -179,7 +174,7 @@ describe("Configurações", () => {
       const row = within(table).getByRole("row", { name: new RegExp(name) });
       expect(within(row).getByDisplayValue("gpt-6.2-sol")).toBeTruthy();
       expect(within(row).getByDisplayValue("Extra alto")).toBeTruthy();
-      expect(within(row).getByDisplayValue("Codex")).toBeTruthy();
+      expect(within(row).queryByLabelText(/Agente/)).toBeNull();
     }
   });
 
@@ -204,22 +199,15 @@ describe("Configurações", () => {
         <Toaster />
       </>
     ));
-    await user.selectOptions(
-      await screen.findByLabelText("Agente: Explicação sob demanda"),
-      "claude",
-    );
-    // Switching the agent clears the model, so the old agent's name is never kept.
-    await waitFor(() =>
-      expect(screen.getByLabelText("Modelo: Explicação sob demanda")).toHaveValue(""),
-    );
-    await user.type(screen.getByLabelText("Modelo: Explicação sob demanda"), "claude-sonnet-5-5");
+    const model = await screen.findByLabelText("Modelo: Explicação sob demanda");
     await user.click(screen.getByRole("button", { name: "Salvar configurações" }));
 
     const save = calls.find((c) => c.command === "save_ai_settings");
     const input = (save?.args as { input: AiSettingsInput }).input;
+    expect(model).toBeTruthy();
     expect(input.roles.explain).toEqual({
-      agent: "claude",
-      model: "claude-sonnet-5-5",
+      agent: "pi",
+      model: "gpt-6.2-sol",
       effort: "xhigh",
       fast: false,
     });
@@ -235,8 +223,8 @@ describe("Configurações", () => {
     const [first] = screen.getAllByRole("button", { name: "Testar" });
     if (!first) throw new Error("no Testar button");
     await user.click(first);
-    expect(await screen.findByText(/Codex: pronto para uso\./)).toBeTruthy();
-    expect(screen.getByText(/codex-cli 0\.171\.0/)).toBeTruthy();
+    expect(await screen.findByText(/Pi: pronto para uso\./)).toBeTruthy();
+    expect(screen.getByText(/1\.7\.0/)).toBeTruthy();
   });
 
   it("keeps the RemNote token out of the saved settings and the screen", async () => {
@@ -373,7 +361,7 @@ describe("Configurações", () => {
       ...defaults,
       roles: {
         ...defaults.roles,
-        explain: { agent: "codex", model: "antigo", effort: "low", fast: false },
+        explain: { agent: "pi", model: "antigo", effort: "low", fast: false },
       },
     };
     const calls = backend(stale, undefined, undefined, listed);
@@ -390,7 +378,7 @@ describe("Configurações", () => {
     const calls = backend(defaults, undefined, undefined, listed);
     const user = userEvent.setup();
     render(() => <Settings />);
-    const codexPath = await screen.findByLabelText("Codex");
+    const piPath = await screen.findByLabelText("Pi");
     await screen.findByRole("combobox", { name: "Modelo: Gerar questões" });
     const catalogCalls = () => calls.filter((c) => c.command === "ai_catalog").length;
     const before = catalogCalls();
@@ -400,7 +388,7 @@ describe("Configurações", () => {
     await screen.findByText("Configurações salvas.").catch(() => undefined);
     expect(catalogCalls()).toBe(before);
 
-    await user.type(codexPath, "/opt/codex");
+    await user.type(piPath, "/opt/pi");
     await user.click(screen.getByRole("button", { name: "Salvar configurações" }));
     await waitFor(() => expect(catalogCalls()).toBe(before + 1));
     const last = calls.filter((c) => c.command === "ai_catalog").at(-1);

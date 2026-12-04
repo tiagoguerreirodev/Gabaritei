@@ -20,7 +20,7 @@ struct World {
 }
 
 #[cfg(unix)]
-fn fake_codex(dir: &Path) -> PathBuf {
+fn fake_pi(dir: &Path) -> PathBuf {
     crate::ai::runner::tests::write_script(
         dir,
         "pi",
@@ -54,7 +54,7 @@ fn world(explanation: &str, reply: serde_json::Value) -> World {
         })
         .unwrap();
     std::fs::write(dir.path().join("answer.json"), reply.to_string()).unwrap();
-    let cli = fake_codex(dir.path());
+    let cli = fake_pi(dir.path());
     let answer = db
         .with(|conn| answers::answer(conn, &id, &key, T0))
         .unwrap()
@@ -63,8 +63,7 @@ fn world(explanation: &str, reply: serde_json::Value) -> World {
         dir,
         db,
         secrets,
-        clis: ResolvedClis::new(None, None)
-            .with_pi(Some(cli), std::path::PathBuf::from("/pi-agent")),
+        clis: ResolvedClis::new(Some(cli), std::path::PathBuf::from("/pi-agent")),
         answer,
         key,
     }

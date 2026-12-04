@@ -1,36 +1,29 @@
-//! The temporary run directory and the separate private Claude configuration directory.
+//! The temporary run directory.
 
 use std::path::{Path, PathBuf};
 
 use super::{Agent, JobSpec, RemNoteAccess, RunError, read_only_tools};
-use crate::ai::{claude, pi};
+use crate::ai::pi;
 
 /// The run's temporary folder and the files the CLI is pointed at. Deleted on drop.
 pub(in crate::ai) struct Workdir {
     dir: tempfile::TempDir,
-    schema: PathBuf,
     output: PathBuf,
-    has_attachments: bool,
-    claude: Option<ClaudeConfig>,
     pi_mcp_config: bool,
 }
 
 impl Workdir {
     pub(in crate::ai) fn prepare(spec: &JobSpec) -> Result<Self, RunError> {
         let dir = tempdir("gabaritei-run-")?;
-        let schema = dir.path().join("schema.json");
         std::fs::write(
-            &schema,
+            dir.path().join("schema.json"),
             serde_json::to_vec_pretty(&spec.schema).unwrap_or_default(),
         )
         .map_err(workspace_error)?;
         copy_attachments(dir.path(), &spec.attachments)?;
         Ok(Self {
             output: dir.path().join("saida.json"),
-            has_attachments: !spec.attachments.is_empty(),
-            claude: ClaudeConfig::prepare(spec)?,
             pi_mcp_config: write_pi_mcp_config(dir.path(), spec)?,
-            schema,
             dir,
         })
     }
@@ -39,66 +32,13 @@ impl Workdir {
         self.dir.path()
     }
 
-    pub fn schema(&self) -> &Path {
-        &self.schema
-    }
-
     pub fn output(&self) -> &Path {
         &self.output
-    }
-
-    pub fn has_attachments(&self) -> bool {
-        self.has_attachments
     }
 
     /// Whether the run folder has Pi's project `mcp.json` for RemNote.
     pub fn has_pi_mcp_config(&self) -> bool {
         self.pi_mcp_config
-    }
-
-    pub fn instructions(&self) -> Option<&Path> {
-        self.claude.as_ref()?.instructions.as_deref()
-    }
-
-    pub fn mcp_config(&self) -> Option<&Path> {
-        self.claude.as_ref()?.mcp_config.as_deref()
-    }
-}
-
-/// Configuration files live outside the run folder, so Claude's file tools cannot read
-/// the token or list the role instructions.
-struct ClaudeConfig {
-    _dir: tempfile::TempDir,
-    /// Instructions stay out of arguments so Windows .cmd shims accept multi-line text.
-    instructions: Option<PathBuf>,
-    mcp_config: Option<PathBuf>,
-}
-
-impl ClaudeConfig {
-    fn prepare(spec: &JobSpec) -> Result<Option<Self>, RunError> {
-        if spec.agent != Agent::Claude || (spec.instructions.is_empty() && spec.remnote.is_none()) {
-            return Ok(None);
-        }
-        let dir = tempdir("gabaritei-config-")?;
-        let mcp_config = if let Some(RemNoteAccess { url, token, .. }) = &spec.remnote {
-            let path = dir.path().join("mcp.json");
-            write_private(&path, &claude::mcp_config(url, token)).map_err(workspace_error)?;
-            Some(path)
-        } else {
-            None
-        };
-        let instructions = if spec.instructions.is_empty() {
-            None
-        } else {
-            let path = dir.path().join("instrucoes.md");
-            std::fs::write(&path, &spec.instructions).map_err(workspace_error)?;
-            Some(path)
-        };
-        Ok(Some(Self {
-            _dir: dir,
-            mcp_config,
-            instructions,
-        }))
     }
 }
 
@@ -146,26 +86,6 @@ fn copy_attachments(dir: &Path, sources: &[PathBuf]) -> Result<(), RunError> {
 
 fn workspace_error(error: std::io::Error) -> RunError {
     RunError::Workspace(error.to_string())
-}
-
-/// Writes a file only the current user can read (on Unix; Windows folders under the user's
-/// temp directory are already private to them).
-fn write_private(path: &Path, content: &str) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(path)?;
-        file.write_all(content.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, content)
-    }
 }
 
 /// A file name that is safe inside the run folder on every platform.

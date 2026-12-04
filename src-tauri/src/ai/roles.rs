@@ -91,29 +91,6 @@ impl Default for RoleSettings {
 }
 
 impl RoleSettings {
-    /// Settings saved by an older build, moved onto Pi. A Codex role keeps its model and effort
-    /// (Pi has no Fast Mode); a Claude role has no OpenAI model, so it gets the default. The flag
-    /// says whether anything changed.
-    pub(crate) fn converted_to_pi(self) -> (Self, bool) {
-        let convert = |config: RoleConfig| match config.agent {
-            Agent::Pi => config,
-            Agent::Codex => RoleConfig {
-                agent: Agent::Pi,
-                fast: false,
-                ..config
-            },
-            Agent::Claude => RoleConfig::default_config(),
-        };
-        let converted = Self {
-            generate: convert(self.generate.clone()),
-            blind_check: convert(self.blind_check.clone()),
-            recheck: convert(self.recheck.clone()),
-            explain: convert(self.explain.clone()),
-        };
-        let changed = converted != self;
-        (converted, changed)
-    }
-
     pub fn get(&self, role: Role) -> &RoleConfig {
         match role {
             Role::Generate => &self.generate,
@@ -133,6 +110,68 @@ impl RoleSettings {
 
     pub fn all_roles(&self) -> impl Iterator<Item = (Role, &RoleConfig)> {
         Role::ALL.into_iter().map(|role| (role, self.get(role)))
+    }
+}
+
+/// Roles as an older build saved them, when Claude Code and Codex were agents too.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StoredRoleSettings {
+    generate: StoredRoleConfig,
+    blind_check: StoredRoleConfig,
+    recheck: StoredRoleConfig,
+    explain: StoredRoleConfig,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredRoleConfig {
+    agent: StoredAgent,
+    model: String,
+    effort: Effort,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum StoredAgent {
+    Claude,
+    Codex,
+    Pi,
+}
+
+impl StoredRoleSettings {
+    /// Moves the roles onto Pi. A Codex role keeps its model and effort (Pi has no Fast Mode); a
+    /// Claude role has no OpenAI model, so it gets the default. The flag says whether any role
+    /// was not on Pi yet.
+    pub(crate) fn into_pi(self) -> (RoleSettings, bool) {
+        let roles = [
+            &self.generate,
+            &self.blind_check,
+            &self.recheck,
+            &self.explain,
+        ];
+        let changed = roles.iter().any(|role| role.agent != StoredAgent::Pi);
+        let settings = RoleSettings {
+            generate: self.generate.into_pi(),
+            blind_check: self.blind_check.into_pi(),
+            recheck: self.recheck.into_pi(),
+            explain: self.explain.into_pi(),
+        };
+        (settings, changed)
+    }
+}
+
+impl StoredRoleConfig {
+    fn into_pi(self) -> RoleConfig {
+        match self.agent {
+            StoredAgent::Claude => RoleConfig::default_config(),
+            StoredAgent::Codex | StoredAgent::Pi => RoleConfig {
+                agent: Agent::Pi,
+                model: self.model,
+                effort: self.effort,
+                fast: false,
+            },
+        }
     }
 }
 

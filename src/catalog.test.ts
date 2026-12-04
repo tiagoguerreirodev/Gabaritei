@@ -3,21 +3,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Catalog } from "./bindings/Catalog";
 import { catalogState, loadCatalog, refreshCatalog, resetCatalog } from "./catalog";
 
-const codexReady: Catalog = {
+const piReady: Catalog = {
   agents: [
     {
-      agent: "codex",
+      agent: "pi",
       status: { kind: "ready" },
       models: [
         { id: "m1", label: "M1", efforts: ["low", "high", "max"], supportsFast: true },
         { id: "m2", label: "M2", efforts: ["medium", "xhigh"], supportsFast: false },
         { id: "bare", label: "Bare", efforts: [], supportsFast: false },
       ],
-    },
-    {
-      agent: "claude",
-      status: { kind: "unavailable", reason: "O Claude Code não informa a lista." },
-      models: [],
     },
   ],
 };
@@ -30,13 +25,13 @@ describe("loadCatalog", () => {
     mockIPC((command) => {
       if (command === "ai_catalog") {
         calls += 1;
-        return codexReady;
+        return piReady;
       }
     });
     await Promise.all([loadCatalog(), loadCatalog()]);
     await loadCatalog();
     expect(calls).toBe(1);
-    expect(catalogState()).toEqual(codexReady);
+    expect(catalogState()).toEqual(piReady);
   });
 
   it("shares one request between simultaneous refreshes", async () => {
@@ -44,7 +39,7 @@ describe("loadCatalog", () => {
     mockIPC((command, args) => {
       if (command === "ai_catalog") {
         refreshes.push(args);
-        return codexReady;
+        return piReady;
       }
     });
 
@@ -65,7 +60,7 @@ describe("loadCatalog", () => {
     const loading = loadCatalog();
     resetCatalog();
     await refreshCatalog();
-    finishOld(codexReady);
+    finishOld(piReady);
     await loading;
     expect(catalogState()).toEqual(newCatalog);
   });

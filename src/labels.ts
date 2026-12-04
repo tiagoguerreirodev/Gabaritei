@@ -7,8 +7,6 @@ import type { Role } from "./bindings/Role";
 import type { StudyStatus } from "./bindings/StudyStatus";
 
 export const agentLabels: Record<Agent, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
   pi: "Pi",
 };
 
@@ -32,7 +30,7 @@ export const roleLabels: Record<Role, { name: string; hint: string }> = {
   explain: { name: "Explicação sob demanda", hint: "Escreve a explicação que faltava." },
 };
 
-export const agents: Agent[] = ["pi", "codex", "claude"];
+export const agents: Agent[] = ["pi"];
 export const roleOrder: { role: Role; key: "generate" | "blindCheck" | "recheck" | "explain" }[] = [
   { role: "generate", key: "generate" },
   { role: "blind_check", key: "blindCheck" },

@@ -14,6 +14,6 @@ id: string,
  */
 label: string, efforts: Array<Effort>, 
 /**
- * Whether the model has a Fast Mode tier (Codex only; the Claude list is never ready).
+ * Whether the model has a Fast Mode tier (no Pi model has one yet).
  */
 supportsFast: boolean, };

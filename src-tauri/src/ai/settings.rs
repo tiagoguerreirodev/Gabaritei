@@ -13,7 +13,7 @@ use super::agent::Agent;
 use super::catalog::{CatalogCache, ensure_listed};
 use super::discovery::{self, CliStatus};
 use super::pi_extensions;
-use super::roles::{Role, RoleConfig, RoleSettings};
+use super::roles::{Role, RoleConfig, RoleSettings, StoredRoleSettings};
 use super::runner::{JobSpec, RemNoteAccess, is_valid_tool_name, is_write_like};
 use super::secrets::Secrets;
 use crate::db::{Database, SettingKey, get_setting, set_setting};
@@ -29,16 +29,12 @@ const MAX_URL: usize = 2_000;
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CliPaths {
-    pub claude: Option<String>,
-    pub codex: Option<String>,
     pub pi: Option<String>,
 }
 
 impl CliPaths {
     pub fn get(&self, agent: Agent) -> Option<&str> {
         match agent {
-            Agent::Claude => self.claude.as_deref(),
-            Agent::Codex => self.codex.as_deref(),
             Agent::Pi => self.pi.as_deref(),
         }
     }
@@ -46,35 +42,21 @@ impl CliPaths {
 
 /// Executables discovered by the caller. A missing executable only fails a task that uses it.
 pub struct ResolvedClis {
-    claude: Option<PathBuf>,
-    codex: Option<PathBuf>,
     pi: Option<PathBuf>,
     /// Pi's private agent folder, which every Pi run uses.
     pi_agent_dir: Option<PathBuf>,
 }
 
 impl ResolvedClis {
-    pub fn new(claude: Option<PathBuf>, codex: Option<PathBuf>) -> Self {
-        Self {
-            claude,
-            codex,
-            pi: None,
-            pi_agent_dir: None,
-        }
-    }
-
-    pub fn with_pi(self, pi: Option<PathBuf>, agent_dir: PathBuf) -> Self {
+    pub fn new(pi: Option<PathBuf>, agent_dir: PathBuf) -> Self {
         Self {
             pi,
             pi_agent_dir: Some(agent_dir),
-            ..self
         }
     }
 
     fn require(&self, agent: Agent) -> AppResult<&Path> {
         match agent {
-            Agent::Claude => self.claude.as_deref(),
-            Agent::Codex => self.codex.as_deref(),
             Agent::Pi => self.pi.as_deref(),
         }
         .ok_or_else(|| {
@@ -136,13 +118,14 @@ pub fn load_cli_paths(conn: &Connection) -> AppResult<CliPaths> {
 }
 
 /// The role configuration: the saved one, or the defaults. Roles saved for Claude Code or Codex
-/// are converted to Pi and written back once, so run this inside the caller's transaction when
-/// there is one. Nothing is written when there is nothing to convert, and no keychain is used.
+/// by older builds are converted to Pi and written back once, so run this inside the caller's
+/// transaction when there is one. Nothing is written when there is nothing to convert, and no
+/// keychain is used.
 pub fn load_roles(conn: &Connection) -> AppResult<RoleSettings> {
-    let Some(saved) = get_setting::<RoleSettings>(conn, SettingKey::AiRoles)? else {
+    let Some(saved) = get_setting::<StoredRoleSettings>(conn, SettingKey::AiRoles)? else {
         return Ok(RoleSettings::default());
     };
-    let (roles, converted) = saved.converted_to_pi();
+    let (roles, converted) = saved.into_pi();
     if converted {
         set_setting(conn, SettingKey::AiRoles, &roles)?;
     }
@@ -151,7 +134,7 @@ pub fn load_roles(conn: &Connection) -> AppResult<RoleSettings> {
 
 /// Loads the settings, writing the defaults the first time (spec §7: set on first run).
 pub fn load(conn: &Connection, secrets: &Secrets) -> AppResult<AiSettings> {
-    let roles = if get_setting::<RoleSettings>(conn, SettingKey::AiRoles)?.is_some() {
+    let roles = if get_setting::<StoredRoleSettings>(conn, SettingKey::AiRoles)?.is_some() {
         load_roles(conn)?
     } else {
         let defaults = RoleSettings::default();
@@ -261,11 +244,6 @@ pub fn validate_role_config(config: &mut RoleConfig, label: &str) -> AppResult<(
             "O nome do modelo de “{label}” é inválido."
         )));
     }
-    if !config.agent.supports_effort(config.effort) {
-        return Err(AppError::Invalid(format!(
-            "Os níveis Desligado e Mínimo só existem no Pi. Escolha outro esforço para “{label}”."
-        )));
-    }
     Ok(())
 }
 
@@ -282,8 +260,6 @@ fn save_input(
 ) -> AppResult<bool> {
     let roles = validated_roles(input.roles)?;
     let cli_paths = CliPaths {
-        claude: clean_path(&input.cli_paths.claude, "Claude Code")?,
-        codex: clean_path(&input.cli_paths.codex, "Codex")?,
         pi: clean_path(&input.cli_paths.pi, "Pi")?,
     };
     let remnote = validated_remnote(input.remnote)?;

@@ -7,7 +7,7 @@
 
 A personal desktop app for **one person (you) on two computers**. It:
 
-1. **Generates** exam questions with AI agents, using your own Claude Code and Codex subscriptions.
+1. **Generates** exam questions with AI agents, using the Pi agent signed in with your own ChatGPT plan.
 2. **Checks** them blind with a second, stronger model before they enter your bank, without ever showing you the answers in advance.
 3. Lets you **solve** them in Banco, one question at a time, and answers stand alone: there are no sessions.
 4. **Records performance**: every answer, kept forever, with a breakdown by area › matter › topic and a trend over time.
@@ -20,8 +20,8 @@ All UI text is in Portuguese. There are no accounts and no server.
 
 | # | Topic | Decision |
 |---|---|---|
-| 1 | AI access | Run the **locally installed, already-logged-in `claude` and `codex` CLIs** as subprocesses with schema-checked JSON output. The app stores **no AI credentials**. |
-| 2 | AI roles | Four roles: **Generate, Blind check, Re-check on demand, Explain on demand**. Each has its own **agent (Claude or Codex), model and reasoning effort**. Defaults live in Settings; Generate and Blind check can be overridden in the generation form. Intended use: a cheaper model generates, a smarter model checks. Model and effort choices come from the CLIs (Codex lists its models, efforts and Fast tier; Claude has no list, so its model is typed), and Fast Mode is a per-role option. |
+| 1 | AI access | Run the **locally installed `pi` agent** as a subprocess with schema-checked JSON output, signed in with the user's ChatGPT plan through Pi's own login (provider `openai-codex`). The app never reads, copies, logs or stores the token contents and never calls OpenAI endpoints itself (owner, 2026-12-01). Claude Code and Codex are no longer used. |
+| 2 | AI roles | Four roles: **Generate, Blind check, Re-check on demand, Explain on demand**. Each has its own **Pi model and thinking level**. Defaults live in Settings; Generate and Blind check can be overridden in the generation form. Intended use: a cheaper model generates, a smarter model checks. Models and thinking levels come from `pi --list-models openai-codex`. Pi has no Fast tier (owner, 2026-12-01). |
 | 3 | Devices | Two computers, switching rarely. Data moves with a **manual export/import file**. No live sync. |
 | 4 | Users | Only you. No onboarding flow and no public distribution concerns. Início shows a first-use checklist that never blocks the page and disappears once complete: check the agents, generate the first package, review it, answer the first question. Each step is derived from the database, never from a stored flag; a generated package also counts as proof that the agents work (owner decision, 2026-11-26). The legacy import is not a step. |
 | 5 | History migration | **Bank only.** Import questions, collections, topics and images once from this repo's `biblioteca/`. There is no attempt history to carry over. |
@@ -129,8 +129,8 @@ All UI text is in Portuguese. There are no accounts and no server.
 - **First-run migration:** imports the bank from `biblioteca/estado.json.gz` and `biblioteca/recursos/` of the old repo: questions, topics, collections with their contest tags, and images. The legacy board value "Acervo autoral" isn't an exam board, so migrated collections get no board tag. Attempts, drafts and settings are skipped.
 
 ### 3.7 Settings (*Configurações*)
-- **CLI paths:** detected automatically, with manual override. Apps opened from the macOS Finder see a short PATH, so detection matters there. Includes a "Test" button per CLI that shows its version and login state.
-- **Role defaults:** agent, model, effort and Fast Mode for each of the 4 roles (Fast Mode is saved per role and can be overridden in the generation form; the checkbox is hidden for a Codex model without a Fast tier). Codex's model and effort options come from `codex debug models` (loaded when the page opens, cached for the session, "Atualizar" to reload). Claude offers no list, so its model is typed. If a CLI can't list its models, the fields become free text with a warning. A saved model that the list no longer has is flagged "não disponível" and blocks runs until another is chosen.
+- **Agentes:** the Pi path, detected automatically with manual override (apps opened from the macOS Finder see a short PATH, so detection matters there), with a "Test" button that shows its version and login state. *Entrar com ChatGPT* signs in through Pi's own login for `openai-codex`; the app never sees the token contents. *Instalar extensões* appears when a pinned Pi extension (`pi-web-search`, `pi-json-schema`) is missing, and runs are refused until it is installed. Pi uses the app's private agent folder, never `~/.pi` (owner, 2026-12-01).
+- **Role defaults:** Pi model and thinking level for each of the 4 roles (saved per role, and overridable in the generation form for Generate and Blind check). The options come from `pi --list-models openai-codex` (loaded when the page opens, cached for the session, "Atualizar" to reload); a model with no thinking support offers only `off`. If Pi can't list its models, the fields become free text with a warning. A saved model that the list no longer has is flagged "não disponível" and blocks runs until another is chosen. Roles saved for Claude or Codex are converted to the Pi default when settings are read.
 - **RemNote MCP:** Configure a server URL and keychain token. The previously saved “use my Codex config” mode opens as disabled (owner decision, #81).
 - **Aparência:** theme (Automático, which follows the system, Claro or Escuro) and text size (Pequeno, Médio, Grande or Muito grande). Each choice applies and saves at once.
 - **Data:** backup folder and restore, export/import, open data folder.
@@ -147,24 +147,20 @@ All UI text is in Portuguese. There are no accounts and no server.
 | Re-check | One question with key, explanation and refs | `{verdict: correct\|wrong\|ambiguous, correctedKey?, reasoning, sources[]}` | Yes, after you've answered |
 | Explain | One question with key | `{explanation, refs[]}` | Yes, after you've answered |
 
-### 4.2 Running the CLIs
+### 4.2 Running Pi
 
-The patterns below were **verified against the installed CLIs** (Claude Code 2.1.329, codex-cli 0.171.0); the exact flags and behavior are recorded in [`docs/ai-cli.md`](ai-cli.md), which wins over the sketches here.
+The patterns below were **verified against the installed Pi** (1.7.0 and 1.8.0); the exact flags and behavior are recorded in [`docs/ai-cli.md`](ai-cli.md), which wins over the sketches here.
 
-- **Claude Code:** `claude -p "<prompt>" --output-format json --json-schema '<schema>' --model <m> --permission-mode dontAsk --allowedTools "<read-only list>" --mcp-config <remnote.json> --append-system-prompt "<role instructions>"`
-  - The result is in the `structured_output` field. Check that the field is present before using it.
-  - Use `--output-format stream-json --verbose` for progress.
-  - Don't use `--bare`, because bare mode skips the subscription login.
-  - Without `--bare`, Claude Code loads `~/.claude` hooks, plugins and `CLAUDE.md`, and the working directory's `.claude/` and `.mcp.json`. Run it in an empty temporary folder, and check for a flag that limits which settings sources load.
-  - The exact flag for effort still needs confirming.
-- **Codex:** `codex exec - --output-schema <schema.json> -o <out.json> --json --model=<m> -c model_reasoning_effort=<e> --skip-git-repo-check --ephemeral --ignore-user-config --strict-config`
-  - Runs without attachments use `--sandbox read-only` and disable shell tools.
-  - Runs with attachments on macOS and Linux select a read-only permissions profile. It grants the run folder, the required part of the Codex installation, and the platform runtime paths. Shell network access is disabled. Windows keeps `--sandbox read-only` for attachments (owner decision, #81). The built-in Windows sandbox allows reads outside the run folder and can reach loopback services.
-  - RemNote uses the server configured in Gabaritei and its approved read-only tools.
+- **Command:** `pi --mode json --no-session --no-context-files --no-skills --no-prompt-templates --offline --provider openai-codex --model <m> --thinking <t> --tools read,grep,find,ls[,web_search,url_context][,mcp__remnote__<tool>...] --json-schema '<schema>' --json-output <run folder>/saida.json --json-fallback force`. The role instructions and the prompt go on stdin.
+  - Progress and the result come from the JSON event stream on stdout; a run ends at `agent_settled`.
+  - The structured answer is the file written by `--json-output`. Check that it exists and matches the schema before using it.
+- **Private agent folder:** every call sets `PI_CODING_AGENT_DIR` to `<app data>/pi-agent`, so Pi's login, settings and extensions are the app's own and `~/.pi` is never touched. API keys in the environment (`OPENAI_API_KEY` and similar) are removed from the child.
+- **Extensions:** `pi-web-search` (web search and fetch) and `pi-json-schema` (`json_output`), installed at pinned versions. A run is refused while one is missing.
+- **RemNote:** a project `.pi/mcp.json` in the run folder lists only the approved read-only tools as `direct`; the token travels in the environment, never as an argument.
 - **Working folder:** each run gets a fresh temporary folder. PDF, Markdown and text attachments are copied there as files so the agent can read them.
-- **Tools:** file read, web search and fetch, and approved RemNote read tools. Codex's shell is enabled only for runs with attachments. The agents get no file editing tools. Sources and tool results are treated as data.
+- **Tools:** `read`, `grep`, `find`, `ls`, web search and fetch, `json_output` and approved RemNote read tools. Never `bash`, `edit` or `write`. Sources and tool results are treated as data.
 - **Cancel and timeout:** SIGINT to the process group, then SIGKILL after a short grace period (on Windows the process tree is ended with `taskkill /T /F`).
-- **Policy:** the app never handles Claude or OpenAI credentials. It runs the CLI you logged into yourself. Anthropic doesn't allow third-party products to offer claude.ai login, and this app doesn't.
+- **Policy:** the app never handles OpenAI credentials. Pi holds the ChatGPT login in its own folder.
 
 ---
 
@@ -175,7 +171,7 @@ The patterns below were **verified against the installed CLIs** (Claude Code 2.1
 - `bank`: questions, topics, collections, dedup, import
 - `answers`: standalone answers, reveal and scoring
 - `metrics`: strength, trend, CSV
-- `ai`: runner, `claude`, `codex`, prompts, schemas, roles
+- `ai`: runner, `pi`, prompts, schemas, roles
 - `backup`: daily, restore, export/import
 - `migrate`: legacy bank import
 
@@ -207,7 +203,7 @@ That's 9 tables, down from 16.
 ---
 
 ## 6. Explicitly out of scope
-- **Sync and credentials:** GitHub sync (`U-I*`), the legacy HTTP model catalog (`N-B2`; the app reads the catalog through the Codex CLI instead). ChatGPT sign-in is **in scope, for Pi only** (owner-approved 2026-12-01): OAuth with PKCE, tokens in the OS keychain, no token vault in SQLite.
+- **Sync and credentials:** GitHub sync (`U-I*`), the legacy HTTP model catalog (`N-B2`; the app reads the catalog through Pi instead). The ChatGPT login goes through Pi, not the app (owner, 2026-12-01): no OAuth, token vault or direct OpenAI call in Gabaritei.
 - **AI plumbing:** the in-app tool loop, the PDF extractor, the website-fetch allowlist tool, bank reuse (`U-A1`), the jobs log (`U-A2`).
 - **Study features:** essays and AI grading (`O-G*`), the timer and exam mode (`O-D1`, `O-D2`), the syllabus, taxonomy merges.
 - **Legacy and distribution:** legacy collection cards, the C# launcher, release scripts, Electron test scripts.
@@ -218,5 +214,5 @@ That's 9 tables, down from 16.
 |---|---|
 | Count per generation | 1–30. Each question goes through the blind check, so large batches are slow. |
 | Import with disputed questions | Two buttons: **Import all** (disputed questions get a badge after you answer) and **Import agreed only**. |
-| Role defaults | Owner decision (2026-11-20): **every role defaults to Codex `gpt-6.2-sol` at extra-high effort** (Generate, Blind check, Re-check and Explain). Set on first run in Settings and editable per role. |
+| Role defaults | Owner decision (2026-11-20): **every role defaults to Pi `gpt-6.2-sol` at the `xhigh` thinking level** (Generate, Blind check, Re-check and Explain), kept on Pi (owner, 2026-12-01). Set on first run in Settings and editable per role. |
 | Export file name | `Gabaritei-<date>.gabaritei` (a zip) |

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents (Claude Code, Codex and others) working in this repository. Read this file before starting any task.
+Instructions for AI coding agents working in this repository. Read this file before starting any task.
 
 ## What Gabaritei is
 
@@ -22,11 +22,10 @@ A personal desktop app for one person on two computers (Windows 11 and an Apple 
 If a task seems to need breaking any of these, stop and ask the owner.
 
 1. **No spoilers.** A question's answer key and explanation must never reach the frontend before the user has answered that question. Enforce this in the Rust backend, not only in the UI. The package preview shows only counts, validation problems and blind-check verdicts, plus the **stem and options** (never the key, explanation or references) of questions the blind check flagged.
-2. **AI only through the user's local CLIs, plus one owner-approved exception.** Call the installed, already-logged-in `claude` (Claude Code, `claude -p`) and `codex` (`codex exec`) as subprocesses.
-   - **Never** implement OAuth for them, and **never** call the Anthropic or OpenAI APIs directly for them.
-   - **Never** read, copy, log or store their credential files.
-   - **Exception (owner-approved 2026-12-01): Pi with a ChatGPT login.** The app runs its own OAuth (authorization code with PKCE and a loopback redirect, `ai/pi_auth.rs`) and calls the OpenAI API with that bearer token. The tokens live only in the OS keychain through `Secrets`: never in SQLite, logs, exports, backups or git. Nothing else may call a provider API directly.
-   - Agents get **read-only** tools only: no file edits and no shell, except Codex's own shell inside its read-only sandbox, which it needs to read attachments (owner-approved).
+2. **AI only through Pi, signed in with the user's ChatGPT plan (owner, 2026-12-01).** Run the installed `pi` agent as a subprocess, using its own login for the `openai-codex` provider.
+   - The app **never** reads, copies, logs or stores the token contents. Pi keeps them in its own agent folder.
+   - The app **never** calls OpenAI endpoints itself, and never implements OAuth.
+   - Agents get **read-only** tools only: `read`, `grep`, `find`, `ls`, plus MCP, `web_search` and `json_output`. Never `bash`, `edit` or `write`.
    - The **blind check never receives the answer key or explanation.**
 3. **Study data never goes into git.** No databases, exports, backups or real question banks in the repo. Tests build small synthetic fixtures in code.
 4. **History is never capped or deleted.** Every answer is kept forever.
@@ -55,7 +54,9 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src-tauri/src/ai/pi_extensions.rs` | The pinned Pi extensions: which are missing, installing them into the app's Pi folder, and refusing a run while one is missing. |
 | `src-tauri/src/ai/remnote_probe.rs` | Tests the configured RemNote server and reads its list of tools. |
 | `src-tauri/src/backup.rs`, `backup/` | Backup DTOs and service, with modules for names, computer ownership, folders, probes, old-folder offers, rotation, restore, relocation, snapshots and data files. |
-| `src-tauri/src/ai/runner/` | Local CLI process isolation, cancellation and streaming, plus per-run file staging and private CLI configuration. |
+| `src-tauri/src/ai/runner/` | Pi process isolation, cancellation and streaming, plus per-run file staging and the private Pi configuration. |
+| `src-tauri/src/ai/pi.rs` | Builds the arguments and environment of a Pi run and reads its JSON event stream. |
+| `src-tauri/src/ai/catalog/pi.rs` | Lists Pi's models and thinking levels for the role settings. |
 | `src-tauri/src/bank/catalog.rs` | Read-only browsing views (topic tree, collections, collection detail) with accent- and case-insensitive search and Portuguese ordering (`fold`). |
 | `src-tauri/src/db.rs` | `Database` (managed Tauri state, opened at startup at `<app data dir>/gabaritei.sqlite`), `with`/`transaction` helpers, JSON settings helpers, migration runner. |
 | `src-tauri/src/paths.rs` | `AppPaths` (managed state): the app data folder, database file and `images/` folder. |
@@ -80,7 +81,7 @@ If a task seems to need breaking any of these, stop and ask the owner.
 | `src/components/QuestionFilterPanel.tsx` | Banco's filter panel, shared by Banco and Histórico. |
 | `docs/` | Spec, legacy analysis, and notes such as `docs/ai-cli.md` (verified CLI flags). |
 
-Rust modules (spec §5): `db`, `bank`, `answers`, `metrics`, `ai` (runner, `claude`, `codex`, prompts, roles, jobs, plus one submodule per task: generate, blind check, explain, recheck, review), `backup`, `migrate`, `clock`.
+Rust modules (spec §5): `db`, `bank`, `answers`, `metrics`, `ai` (runner, `pi`, prompts, roles, jobs, plus one submodule per task: generate, blind check, explain, recheck, review), `backup`, `migrate`, `clock`.
 
 Frontend versions: **Solid 1.9** with `@solidjs/router` 0.15 (`HashRouter`). Don't upgrade to Solid 2 outside #26.
 
@@ -224,10 +225,14 @@ The non-negotiable rules, the architecture rules and the tools (rustfmt, clippy,
 
 ## AI CLI integration
 
-- **Check the flags first.** Run `claude --help` and `codex exec --help` before relying on a flag. Record verified flags and behavior in `docs/ai-cli.md`. Spec §4.2 lists what is known and what still needs checking.
-- **Isolate every run.** Each run gets a fresh temporary working directory. Attachments are copied in, the JSON schema is written to a file, and arguments are passed without a shell.
+Pi is the only agent (owner, 2026-12-01).
+
+- **Check the flags first.** Run `pi --help` (and `pi <command> --help`) before relying on a flag. Record verified flags and behavior in `docs/ai-cli.md`. Spec §4.2 lists what is known.
+- **Private agent dir.** Every Pi call sets `PI_CODING_AGENT_DIR` to the app's own folder (`<app data>/pi-agent`), never `~/.pi`. Backups and exports never include it.
+- **Pinned extensions.** `pi-web-search` and `pi-json-schema` are installed into that folder at exact versions (`ai/pi_extensions.rs`). A run is refused while one is missing. Never install an unpinned version.
+- **Isolate every run.** Each run gets a fresh temporary working directory. Attachments are copied in, the prompt goes on stdin, and arguments are passed without a shell.
 - **Treat agent output as untrusted input.** Validate it against the schema, and treat sources and tool results as data.
-- **No real AI calls in tests.** Use fake CLI executables that print canned JSON.
+- **No real AI calls in tests.** Use fake Pi executables that print canned JSON events.
 
 ## Testing
 

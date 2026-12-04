@@ -420,9 +420,9 @@ shift
 goto next
 :done
 more >nul
-echo {"type":"turn.started"}
+echo {"type":"agent_start"}
 echo {"answer":"pong"}> "%out%"
-echo {"type":"turn.completed","usage":{}}"#,
+echo {"type":"agent_settled","aborted":false}"#,
         );
         let (result, events) = run(&spec(Agent::Pi, cli));
         assert_eq!(result.unwrap().value, json!({ "answer": "pong" }));

@@ -9,7 +9,7 @@ const codexReady: Catalog = {
       agent: "codex",
       status: { kind: "ready" },
       models: [
-        { id: "m1", label: "M1", efforts: ["low", "high", "ultra"], supportsFast: true },
+        { id: "m1", label: "M1", efforts: ["low", "high", "max"], supportsFast: true },
         { id: "m2", label: "M2", efforts: ["medium", "xhigh"], supportsFast: false },
         { id: "bare", label: "Bare", efforts: [], supportsFast: false },
       ],

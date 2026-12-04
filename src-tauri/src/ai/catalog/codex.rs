@@ -52,9 +52,9 @@ pub(super) fn parse_models(json: &str) -> Result<Vec<ModelOption>, String> {
         .map(|model| {
             let mut efforts: Vec<Effort> = Vec::new();
             for level in &model.supported_reasoning_levels {
-                if let Ok(effort) = serde_json::from_value::<Effort>(serde_json::Value::String(
-                    level.effort.clone(),
-                )) && !efforts.contains(&effort)
+                if let Some(effort) = codex_effort(&level.effort)
+                    && Agent::Codex.supports_effort(effort)
+                    && !efforts.contains(&effort)
                 {
                     efforts.push(effort);
                 }
@@ -68,6 +68,13 @@ pub(super) fn parse_models(json: &str) -> Result<Vec<ModelOption>, String> {
             }
         })
         .collect())
+}
+
+/// Codex's own level names; `ultra` and any unknown name are skipped, never mapped to `max`.
+fn codex_effort(name: &str) -> Option<Effort> {
+    Effort::ALL
+        .into_iter()
+        .find(|effort| effort.as_str() == name)
 }
 
 /// Reads the model list from the `codex` CLI.

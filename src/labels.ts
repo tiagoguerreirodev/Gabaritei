@@ -13,12 +13,13 @@ export const agentLabels: Record<Agent, string> = {
 };
 
 export const effortLabels: Record<Effort, string> = {
+  off: "Desligado",
+  minimal: "Mínimo",
   low: "Baixo",
   medium: "Médio",
   high: "Alto",
   xhigh: "Extra alto",
   max: "Máximo",
-  ultra: "Ultra",
 };
 
 export const roleLabels: Record<Role, { name: string; hint: string }> = {
@@ -31,7 +32,7 @@ export const roleLabels: Record<Role, { name: string; hint: string }> = {
   explain: { name: "Explicação sob demanda", hint: "Escreve a explicação que faltava." },
 };
 
-export const agents: Agent[] = ["codex", "claude"];
+export const agents: Agent[] = ["pi", "codex", "claude"];
 export const roleOrder: { role: Role; key: "generate" | "blindCheck" | "recheck" | "explain" }[] = [
   { role: "generate", key: "generate" },
   { role: "blind_check", key: "blindCheck" },

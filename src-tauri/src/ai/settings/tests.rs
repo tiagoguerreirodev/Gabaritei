@@ -32,8 +32,7 @@ fn settings_persist() {
     let db = Database::open_in_memory().unwrap();
     let secrets = Secrets::memory();
     let mut edited = db.with(|conn| load(conn, &secrets)).unwrap();
-    edited.roles.recheck.agent = Agent::Claude;
-    edited.roles.recheck.model = "  claude-opus-5-5 ".into();
+    edited.roles.recheck.model = "  gpt-6.2-luna ".into();
     edited.roles.recheck.effort = Effort::High;
     edited.cli_paths.codex = Some(" /opt/codex ".into());
     edited.remnote = RemNoteSettings {
@@ -44,8 +43,7 @@ fn settings_persist() {
     db.with(|conn| save(conn, input(&edited))).unwrap();
 
     let reloaded = db.with(|conn| load(conn, &secrets)).unwrap();
-    assert_eq!(reloaded.roles.recheck.agent, Agent::Claude);
-    assert_eq!(reloaded.roles.recheck.model, "claude-opus-5-5");
+    assert_eq!(reloaded.roles.recheck.model, "gpt-6.2-luna");
     assert_eq!(reloaded.roles.recheck.effort, Effort::High);
     assert_eq!(reloaded.cli_paths.codex.as_deref(), Some("/opt/codex"));
     assert_eq!(reloaded.remnote.mode, RemNoteMode::Server);
@@ -205,6 +203,7 @@ fn role_values_feed_the_runner() {
         remnote: RemNoteSettings::default(),
         has_remnote_token: false,
     };
+    settings.roles.blind_check.agent = Agent::Codex;
     settings.roles.blind_check.effort = Effort::High;
     settings.roles.blind_check.model = "outro-modelo".into();
     settings.roles.blind_check.fast = true;
@@ -261,24 +260,103 @@ fn approved_tools_are_trimmed_deduplicated_and_validated() {
     assert!(error.to_string().contains("só ferramentas de leitura"));
 }
 
-#[test]
-fn ultra_effort_is_refused_for_claude_and_kept_for_codex() {
-    let mut claude = RoleConfig {
-        agent: Agent::Claude,
-        model: "sonnet".to_owned(),
-        effort: Effort::Ultra,
-        fast: false,
-    };
-    let error = validate_role_config(&mut claude, "Gerar questões").unwrap_err();
-    assert!(error.to_string().contains("Ultra"), "{error}");
+fn role(agent: Agent, model: &str, effort: Effort, fast: bool) -> RoleConfig {
+    RoleConfig {
+        agent,
+        model: model.to_owned(),
+        effort,
+        fast,
+    }
+}
 
-    let mut codex = RoleConfig {
-        agent: Agent::Codex,
-        model: "gpt-6.2-sol".to_owned(),
-        effort: Effort::Ultra,
-        fast: false,
-    };
-    assert!(validate_role_config(&mut codex, "Gerar questões").is_ok());
+fn save_raw_roles(db: &Database, json: &str) {
+    db.with(|conn| {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('ai.roles', ?1)",
+            [json],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn off_and_minimal_are_refused_for_claude_and_kept_for_pi() {
+    let mut claude = role(Agent::Claude, "sonnet", Effort::Minimal, false);
+    let error = validate_role_config(&mut claude, "Gerar questões").unwrap_err();
+    assert!(error.to_string().contains("Pi"), "{error}");
+
+    let mut pi = role(Agent::Pi, "gpt-6.2-sol", Effort::Off, false);
+    assert!(validate_role_config(&mut pi, "Gerar questões").is_ok());
+}
+
+#[test]
+fn codex_role_keeps_its_model_and_effort_on_pi() {
+    let db = Database::open_in_memory().unwrap();
+    save_raw_roles(
+        &db,
+        r#"{"generate":{"agent":"codex","model":"gpt-x","effort":"low","fast":true},
+            "blindCheck":{"agent":"pi","model":"m","effort":"high"},
+            "recheck":{"agent":"codex","model":"gpt-y","effort":"medium"},
+            "explain":{"agent":"codex","model":"gpt-z","effort":"xhigh"}}"#,
+    );
+    let roles = db.with(|conn| load_roles(conn)).unwrap();
+    assert_eq!(roles.generate, role(Agent::Pi, "gpt-x", Effort::Low, false));
+    assert_eq!(roles.blind_check, role(Agent::Pi, "m", Effort::High, false));
+    assert_eq!(
+        roles.recheck,
+        role(Agent::Pi, "gpt-y", Effort::Medium, false)
+    );
+}
+
+#[test]
+fn ultra_effort_becomes_max() {
+    let db = Database::open_in_memory().unwrap();
+    save_raw_roles(
+        &db,
+        r#"{"generate":{"agent":"codex","model":"gpt-x","effort":"ultra"},
+            "blindCheck":{"agent":"codex","model":"m","effort":"low"},
+            "recheck":{"agent":"codex","model":"m","effort":"low"},
+            "explain":{"agent":"codex","model":"m","effort":"low"}}"#,
+    );
+    let roles = db.with(|conn| load_roles(conn)).unwrap();
+    assert_eq!(roles.generate, role(Agent::Pi, "gpt-x", Effort::Max, false));
+}
+
+#[test]
+fn claude_role_gets_the_default() {
+    let db = Database::open_in_memory().unwrap();
+    save_raw_roles(
+        &db,
+        r#"{"generate":{"agent":"claude","model":"sonnet","effort":"high"},
+            "blindCheck":{"agent":"codex","model":"m","effort":"low"},
+            "recheck":{"agent":"codex","model":"m","effort":"low"},
+            "explain":{"agent":"codex","model":"m","effort":"low"}}"#,
+    );
+    let roles = db.with(|conn| load_roles(conn)).unwrap();
+    assert_eq!(roles.generate, RoleConfig::default_config());
+}
+
+#[test]
+fn converted_roles_are_saved_once() {
+    let db = Database::open_in_memory().unwrap();
+    save_raw_roles(
+        &db,
+        r#"{"generate":{"agent":"claude","model":"sonnet","effort":"high"},
+            "blindCheck":{"agent":"codex","model":"m","effort":"ultra"},
+            "recheck":{"agent":"codex","model":"m","effort":"low"},
+            "explain":{"agent":"codex","model":"m","effort":"low"}}"#,
+    );
+    let first = db.with(|conn| load_roles(conn)).unwrap();
+    let stored: Option<RoleSettings> = db
+        .with(|conn| get_setting(conn, SettingKey::AiRoles))
+        .unwrap();
+    assert_eq!(stored, Some(first.clone()));
+
+    // Already on Pi: a second read changes nothing.
+    let (_, converted_again) = first.clone().converted_to_pi();
+    assert!(!converted_again);
+    assert_eq!(db.with(|conn| load_roles(conn)).unwrap(), first);
 }
 
 #[test]

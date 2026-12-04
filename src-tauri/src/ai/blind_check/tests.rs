@@ -63,12 +63,12 @@ fn fake_cli(dir: &Path, replies: &[Value]) -> PathBuf {
     }
     crate::ai::runner::tests::write_script(
         dir,
-        "codex",
+        "pi",
         &format!(
             r#"dir='{}'
 n=$(cat "$dir/counter" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$dir/counter"
 out=""
-while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in --json-output) out="$2"; shift;; esac; shift; done
 cat > "$dir/stdin-$n.txt"
 ls -A > "$dir/files-$n.txt"
 cp "$dir/answer-$n.json" "$out""#,
@@ -167,7 +167,8 @@ fn setup(package: Package, replies: &[Value]) -> Setup {
         db,
         secrets,
         draft_id: draft.id,
-        clis: ResolvedClis::new(None, Some(cli)),
+        clis: ResolvedClis::new(None, None)
+            .with_pi(Some(cli), std::path::PathBuf::from("/pi-agent")),
     }
 }
 
@@ -934,19 +935,20 @@ mod pipeline {
         .unwrap();
         let cli = crate::ai::runner::tests::write_script(
             dir.path(),
-            "codex",
+            "pi",
             &format!(
                 r#"dir='{}'
 n=$(cat "$dir/counter" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$dir/counter"
 out=""
-while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in --json-output) out="$2"; shift;; esac; shift; done
 cat > /dev/null
 if [ "$n" = 1 ]; then cp "$dir/answer-1.json" "$out"; else sleep 60; fi"#,
                 dir.path().display()
             ),
         );
         let mut s = setup_pipeline(&[]);
-        s.clis = ResolvedClis::new(None, Some(cli));
+        s.clis =
+            ResolvedClis::new(None, None).with_pi(Some(cli), std::path::PathBuf::from("/pi-agent"));
         let token = CancelToken::new();
         let canceller = token.clone();
         let counter = dir.path().join("counter");

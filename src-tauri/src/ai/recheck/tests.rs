@@ -28,12 +28,12 @@ struct World {
 fn fake_codex(dir: &Path) -> PathBuf {
     crate::ai::runner::tests::write_script(
         dir,
-        "codex",
+        "pi",
         &format!(
             r#"dir='{}'
 echo x >> "$dir/calls"
 out=""
-while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in --json-output) out="$2"; shift;; esac; shift; done
 cat > "$dir/stdin.txt"
 cp "$dir/answer.json" "$out""#,
             dir.display()
@@ -83,7 +83,8 @@ fn world(answer: impl FnOnce(&str, &str) -> Value) -> World {
         db,
         secrets,
         jobs: OnDemand::default(),
-        clis: ResolvedClis::new(None, Some(cli)),
+        clis: ResolvedClis::new(None, None)
+            .with_pi(Some(cli), std::path::PathBuf::from("/pi-agent")),
         question_id,
         old_key,
         other_option,
@@ -215,7 +216,7 @@ mod flow {
                 w.old_key,
                 w.other_option,
                 "O art. 5º diz outra coisa.".into(),
-                "recheck:codex/gpt-6.2-sol".into(),
+                "recheck:pi/gpt-6.2-sol".into(),
             )
         );
     }

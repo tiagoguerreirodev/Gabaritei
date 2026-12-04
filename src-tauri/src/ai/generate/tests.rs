@@ -36,12 +36,12 @@ fn fake_codex(dir: &Path, answer: &str) -> PathBuf {
     std::fs::write(&answer_file, answer).unwrap();
     crate::ai::runner::tests::write_script(
         dir,
-        "codex",
+        "pi",
         &format!(
             r#"out=""
-while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in --json-output) out="$2"; shift;; esac; shift; done
 cat > /dev/null
-echo '{{"type":"turn.started"}}'
+echo '{{"type":"agent_start"}}'
 cp '{}' "$out""#,
             answer_file.display()
         ),
@@ -54,7 +54,10 @@ fn setup(cli: &Path) -> (Database, Secrets, ResolvedClis) {
     (
         Database::open_in_memory().unwrap(),
         Secrets::memory(),
-        ResolvedClis::new(None, Some(cli.to_path_buf())),
+        ResolvedClis::new(None, None).with_pi(
+            Some(cli.to_path_buf()),
+            std::path::PathBuf::from("/pi-agent"),
+        ),
     )
 }
 
@@ -139,7 +142,7 @@ mod pipeline {
         let info = &draft.request.info;
         assert_eq!(info.model, "gpt-6.2-sol");
         assert_eq!(info.effort, crate::ai::agent::Effort::Xhigh);
-        assert_eq!(info.agent, crate::ai::agent::Agent::Codex);
+        assert_eq!(info.agent, crate::ai::agent::Agent::Pi);
         assert_eq!(info.started_at, NOW);
         assert_eq!(draft.created_at, NOW);
         assert_eq!(info.cost_usd, None);
@@ -311,7 +314,7 @@ mod pipeline {
     fn cancelled_generation() -> (Database, AppError) {
         let dir = tempfile::tempdir().unwrap();
         let cli =
-            crate::ai::runner::tests::write_script(dir.path(), "codex", "cat >/dev/null\nsleep 60");
+            crate::ai::runner::tests::write_script(dir.path(), "pi", "cat >/dev/null\nsleep 60");
         let (db, secrets, clis) = setup(&cli);
         let token = CancelToken::new();
         let canceller = token.clone();
@@ -352,7 +355,7 @@ mod pipeline {
         let mut job = request(1);
         job.sources.attachments = vec![attachment.to_string_lossy().into_owned()];
         job.generator = Some(RoleConfig {
-            agent: crate::ai::agent::Agent::Codex,
+            agent: crate::ai::agent::Agent::Pi,
             model: "modelo-do-formulario".into(),
             effort: crate::ai::agent::Effort::Low,
             fast: false,

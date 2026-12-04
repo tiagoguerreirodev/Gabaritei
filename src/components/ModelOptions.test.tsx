@@ -19,9 +19,17 @@ const catalog: Catalog = {
         {
           id: "m2",
           label: "Modelo Dois",
-          efforts: ["medium", "xhigh", "ultra"],
+          efforts: ["medium", "xhigh", "max"],
           supportsFast: false,
         },
+      ],
+    },
+    {
+      agent: "pi",
+      status: { kind: "ready" },
+      models: [
+        { id: "gpt-6.2-sol", label: "gpt-6.2-sol", efforts: [], supportsFast: false },
+        { id: "gpt-mini", label: "gpt-mini", efforts: ["off"], supportsFast: false },
       ],
     },
     {
@@ -61,13 +69,19 @@ beforeEach(() => {
     }
     const codexOptions: Record<string, RoleOptions> = {
       m1: { efforts: ["low", "high"], showFast: true, problem: null },
-      m2: { efforts: ["medium", "xhigh", "ultra"], showFast: false, problem: null },
+      m2: { efforts: ["medium", "xhigh", "max"], showFast: false, problem: null },
     };
     const freeText: RoleOptions = {
       efforts: ["low", "medium", "high", "xhigh", "max"],
       showFast: true,
       problem: null,
     };
+    const piLevels: RoleOptions = {
+      efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+      showFast: false,
+      problem: null,
+    };
+    if (config.agent === "pi") return piLevels;
     return config.agent === "codex" ? (codexOptions[config.model] ?? freeText) : freeText;
   });
 });
@@ -100,7 +114,28 @@ describe("ModelField and EffortField", () => {
     const model = await screen.findByRole("combobox", { name: "Modelo: Gerar" });
     await user.selectOptions(model, "m2");
     const effort = screen.getByRole("combobox", { name: "Esforço: Gerar" });
-    await waitFor(() => expect(optionNames(effort)).toEqual(["Médio", "Extra alto", "Ultra"]));
+    await waitFor(() => expect(optionNames(effort)).toEqual(["Médio", "Extra alto", "Máximo"]));
+  });
+
+  it("role editor offers Pi models and thinking levels", async () => {
+    render(() => (
+      <Harness initial={{ agent: "pi", model: "gpt-6.2-sol", effort: "xhigh", fast: false }} />
+    ));
+    const model = await screen.findByRole("combobox", { name: "Modelo: Gerar" });
+    expect(optionNames(model)).toEqual(["gpt-6.2-sol", "gpt-mini"]);
+    const effort = screen.getByRole("combobox", { name: "Esforço: Gerar" });
+    await waitFor(() =>
+      expect(optionNames(effort)).toEqual([
+        "Desligado",
+        "Mínimo",
+        "Baixo",
+        "Médio",
+        "Alto",
+        "Extra alto",
+        "Máximo",
+      ]),
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("falls back to free text with a warning when the agent has no list", async () => {

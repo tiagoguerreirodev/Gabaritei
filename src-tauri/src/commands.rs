@@ -586,13 +586,13 @@ pub fn remnote_test(
 /// Name of the window event that carries every [`GenerationStatus`] change.
 pub const GENERATION_EVENT: &str = "generation-status";
 
-fn resolve_job_clis(db: &Database) -> AppResult<ResolvedClis> {
+fn resolve_job_clis(db: &Database, paths: &AppPaths) -> AppResult<ResolvedClis> {
     let overrides = db.with(|conn| settings::load_cli_paths(conn))?;
     let resolve = |agent| discovery::find_cli(agent, overrides.get(agent).map(Path::new));
-    Ok(ResolvedClis::new(
-        resolve(Agent::Claude),
-        resolve(Agent::Codex),
-    ))
+    Ok(
+        ResolvedClis::new(resolve(Agent::Claude), resolve(Agent::Codex))
+            .with_pi(resolve(Agent::Pi), paths.pi_agent_dir()),
+    )
 }
 
 fn with_generation_runtime<T>(
@@ -623,7 +623,7 @@ pub fn generation_start<R: Runtime>(
         &app.state::<CatalogCache>(),
         &mut request,
     )?;
-    let clis = resolve_job_clis(&app.state::<Database>())?;
+    let clis = resolve_job_clis(&app.state::<Database>(), &paths)?;
     let files_dir = paths.draft_files_dir();
     let worker = app.clone();
     manager.start(
@@ -658,7 +658,7 @@ pub fn blind_check_start<R: Runtime>(
         &app.state::<CatalogCache>(),
         Role::BlindCheck,
     )?;
-    let clis = resolve_job_clis(&app.state::<Database>())?;
+    let clis = resolve_job_clis(&app.state::<Database>(), &paths)?;
     let files_dir = paths.draft_files_dir();
     let worker = app.clone();
     manager.start(
@@ -725,7 +725,7 @@ pub async fn draft_import_all<R: Runtime>(
                 app.state::<BackupService>().ensure_idle()?;
                 roles::validate_saved_role(&db, &app.state::<CatalogCache>(), Role::BlindCheck)?;
                 let secrets = app.state::<Secrets>();
-                let clis = resolve_job_clis(&db)?;
+                let clis = resolve_job_clis(&db, &app.state::<AppPaths>())?;
                 with_generation_runtime(&clis, |runtime| {
                     blind_check::recheck_draft(
                         &db, &secrets, runtime, &files_dir, &id, cancel, progress,
@@ -784,7 +784,7 @@ pub async fn recheck_ask<R: Runtime>(
         let jobs = app.state::<OnDemand>();
         let catalog = app.state::<CatalogCache>();
         roles::validate_saved_role(&db, &catalog, Role::Recheck)?;
-        let clis = resolve_job_clis(&db)?;
+        let clis = resolve_job_clis(&db, &app.state::<AppPaths>())?;
         jobs.run(|cancel| recheck::ask_recheck(&db, &secrets, &clis, &jobs, &answer_id, cancel))
     })
     .await
@@ -823,7 +823,7 @@ pub async fn explain_ask<R: Runtime>(
         let jobs = app.state::<OnDemand>();
         let catalog = app.state::<CatalogCache>();
         roles::validate_saved_role(&db, &catalog, Role::Explain)?;
-        let clis = resolve_job_clis(&db)?;
+        let clis = resolve_job_clis(&db, &app.state::<AppPaths>())?;
         jobs.run(|cancel| {
             explain::ask_explain(&db, &secrets, &clis, &answer_id, cancel, crate::clock::now)
         })
@@ -1198,7 +1198,7 @@ mod tests {
     fn ai_settings_returns_the_defaults() {
         let settings = invoke("ai_settings").expect("loads");
         assert_eq!(settings["roles"]["generate"]["model"], json!("gpt-6.2-sol"));
-        assert_eq!(settings["roles"]["generate"]["agent"], json!("codex"));
+        assert_eq!(settings["roles"]["generate"]["agent"], json!("pi"));
         assert_eq!(settings["roles"]["blindCheck"]["effort"], json!("xhigh"));
         assert_eq!(settings["hasRemnoteToken"], json!(false));
     }
@@ -1211,7 +1211,7 @@ mod tests {
             "mode": "server", "url": "https://r.example/mcp", "tools": ["search"]
         });
         input["roles"]["explain"] = json!({
-            "agent": "claude", "model": "claude-sonnet-5-5", "effort": "medium", "fast": false
+            "agent": "pi", "model": "gpt-6.2-luna", "effort": "medium", "fast": false
         });
 
         let after = app
@@ -1327,15 +1327,15 @@ mod tests {
         std::fs::write(dir.path().join("answer-3.json"), verdicts.to_string()).unwrap();
         let cli = crate::ai::runner::tests::write_script(
             dir.path(),
-            "codex",
+            "pi",
             &format!(
-                "dir='{}'\nn=$(cat \"$dir/counter\" 2>/dev/null || echo 0); n=$((n+1)); echo $n > \"$dir/counter\"\nout=\"\"\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) out=\"$2\"; shift;; esac; shift; done\ncat >/dev/null\ncp \"$dir/answer-$n.json\" \"$out\"",
+                "dir='{}'\nn=$(cat \"$dir/counter\" 2>/dev/null || echo 0); n=$((n+1)); echo $n > \"$dir/counter\"\nout=\"\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --json-output) out=\"$2\"; shift;; esac; shift; done\ncat >/dev/null\ncp \"$dir/answer-$n.json\" \"$out\"",
                 dir.path().display()
             ),
         );
         let app = MockApp::new(Database::open_in_memory().unwrap());
         let mut settings = app.call("ai_settings", json!({})).unwrap();
-        settings["cliPaths"]["codex"] = json!(cli.to_string_lossy());
+        settings["cliPaths"]["pi"] = json!(cli.to_string_lossy());
         let input = json!({
             "cliPaths": settings["cliPaths"], "roles": settings["roles"], "remnote": settings["remnote"],
         });
@@ -1491,19 +1491,19 @@ mod tests {
         );
     }
 
-    /// A source that always lists one Codex model, so a run can be checked against it.
+    /// A source that always lists one Pi model, so a run can be checked against it.
     #[derive(Default)]
     struct OneModel(std::sync::Arc<std::sync::atomic::AtomicUsize>);
 
     impl crate::ai::catalog::CatalogSource for OneModel {
         fn agent(&self) -> Agent {
-            Agent::Codex
+            Agent::Pi
         }
 
         fn load(&self, _: &settings::CliPaths) -> crate::ai::catalog::AgentCatalog {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             crate::ai::catalog::AgentCatalog {
-                agent: Agent::Codex,
+                agent: Agent::Pi,
                 status: crate::ai::catalog::CatalogStatus::Ready,
                 models: vec![crate::ai::catalog::ModelOption {
                     id: "m1".into(),
@@ -1524,7 +1524,7 @@ mod tests {
             "topic": { "area": "Português", "matter": "Gramática", "topic": "Crase" },
             "count": 1, "board": null, "format": null, "instructions": null,
             "sources": { "remnote": false, "web": false, "attachments": [] },
-            "generator": { "agent": "codex", "model": "gone", "effort": "low" }, "checker": null,
+            "generator": { "agent": "pi", "model": "gone", "effort": "low" }, "checker": null,
         });
         let error = app
             .call("generation_start", json!({ "request": request }))
@@ -1549,7 +1549,7 @@ mod tests {
 
         let settings = app.call("ai_settings", json!({})).unwrap();
         let input = json!({
-            "cliPaths": { "codex": "/opt/new-codex", "claude": null },
+            "cliPaths": { "pi": "/opt/new-pi", "codex": null, "claude": null },
             "roles": settings["roles"], "remnote": settings["remnote"],
         });
         app.call("save_ai_settings", json!({ "input": input }))
@@ -1565,7 +1565,7 @@ mod tests {
         cache.get(&settings::CliPaths::default());
         let app = MockApp::with_catalog(Database::open_in_memory().unwrap(), cache);
         let mut input = app.call("ai_settings", json!({})).unwrap();
-        input["cliPaths"]["codex"] = json!("/opt/new-codex");
+        input["cliPaths"]["pi"] = json!("/opt/new-pi");
         input["roles"]["generate"]["model"] = json!("new-model");
         assert_eq!(
             app.call("save_ai_settings", json!({ "input": input.clone() }))
@@ -1609,7 +1609,7 @@ mod tests {
         let cache = CatalogCache::new(vec![Box::new(OneModel::default())]);
         cache.get(&settings::CliPaths::default());
         let app = MockApp::with_catalog(Database::open_in_memory().unwrap(), cache);
-        let config = json!({ "agent": "codex", "model": "m1", "effort": "high", "fast": false });
+        let config = json!({ "agent": "pi", "model": "m1", "effort": "high", "fast": false });
         assert_eq!(
             app.call("ai_role_options", json!({ "config": config }))
                 .unwrap(),
@@ -1627,10 +1627,10 @@ mod tests {
         let app = MockApp::with_catalog(Database::open_in_memory().unwrap(), cache);
         assert_eq!(
             app.call("ai_change_role", json!({
-                "config": { "agent": "claude", "model": "sonnet", "effort": "high", "fast": true },
-                "change": { "kind": "agent", "agent": "codex" }
+                "config": { "agent": "codex", "model": "sonnet", "effort": "high", "fast": true },
+                "change": { "kind": "agent", "agent": "pi" }
             })).unwrap(),
-            json!({ "agent": "codex", "model": "m1", "effort": "low", "fast": false }),
+            json!({ "agent": "pi", "model": "m1", "effort": "low", "fast": false }),
         );
     }
 

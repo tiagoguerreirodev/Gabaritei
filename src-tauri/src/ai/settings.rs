@@ -48,19 +48,34 @@ impl CliPaths {
 pub struct ResolvedClis {
     claude: Option<PathBuf>,
     codex: Option<PathBuf>,
+    pi: Option<PathBuf>,
+    /// Pi's private agent folder, which every Pi run uses.
+    pi_agent_dir: Option<PathBuf>,
 }
 
 impl ResolvedClis {
     pub fn new(claude: Option<PathBuf>, codex: Option<PathBuf>) -> Self {
-        Self { claude, codex }
+        Self {
+            claude,
+            codex,
+            pi: None,
+            pi_agent_dir: None,
+        }
+    }
+
+    pub fn with_pi(self, pi: Option<PathBuf>, agent_dir: PathBuf) -> Self {
+        Self {
+            pi,
+            pi_agent_dir: Some(agent_dir),
+            ..self
+        }
     }
 
     fn require(&self, agent: Agent) -> AppResult<&Path> {
         match agent {
             Agent::Claude => self.claude.as_deref(),
             Agent::Codex => self.codex.as_deref(),
-            // Pi doesn't run jobs yet.
-            Agent::Pi => None,
+            Agent::Pi => self.pi.as_deref(),
         }
         .ok_or_else(|| {
             AppError::Invalid(format!(
@@ -120,20 +135,28 @@ pub fn load_cli_paths(conn: &Connection) -> AppResult<CliPaths> {
     Ok(get_setting(conn, SettingKey::CliPaths)?.unwrap_or_default())
 }
 
-/// Just the role configuration (the saved one, or the defaults), with no writes and no keychain.
+/// The role configuration: the saved one, or the defaults. Roles saved for Claude Code or Codex
+/// are converted to Pi and written back once, so run this inside the caller's transaction when
+/// there is one. Nothing is written when there is nothing to convert, and no keychain is used.
 pub fn load_roles(conn: &Connection) -> AppResult<RoleSettings> {
-    Ok(get_setting(conn, SettingKey::AiRoles)?.unwrap_or_default())
+    let Some(saved) = get_setting::<RoleSettings>(conn, SettingKey::AiRoles)? else {
+        return Ok(RoleSettings::default());
+    };
+    let (roles, converted) = saved.converted_to_pi();
+    if converted {
+        set_setting(conn, SettingKey::AiRoles, &roles)?;
+    }
+    Ok(roles)
 }
 
 /// Loads the settings, writing the defaults the first time (spec §7: set on first run).
 pub fn load(conn: &Connection, secrets: &Secrets) -> AppResult<AiSettings> {
-    let roles = match get_setting::<RoleSettings>(conn, SettingKey::AiRoles)? {
-        Some(roles) => roles,
-        None => {
-            let defaults = RoleSettings::default();
-            set_setting(conn, SettingKey::AiRoles, &defaults)?;
-            defaults
-        }
+    let roles = if get_setting::<RoleSettings>(conn, SettingKey::AiRoles)?.is_some() {
+        load_roles(conn)?
+    } else {
+        let defaults = RoleSettings::default();
+        set_setting(conn, SettingKey::AiRoles, &defaults)?;
+        defaults
     };
     Ok(AiSettings {
         cli_paths: get_setting(conn, SettingKey::CliPaths)?.unwrap_or_default(),
@@ -240,7 +263,7 @@ pub fn validate_role_config(config: &mut RoleConfig, label: &str) -> AppResult<(
     }
     if !config.agent.supports_effort(config.effort) {
         return Err(AppError::Invalid(format!(
-            "O esforço Ultra só existe no Codex. Escolha outro esforço para “{label}”."
+            "Os níveis Desligado e Mínimo só existem no Pi. Escolha outro esforço para “{label}”."
         )));
     }
     Ok(())
@@ -378,7 +401,7 @@ pub fn job_spec(
     } else {
         None
     };
-    Ok(JobSpec::new(
+    let spec = JobSpec::new(
         config.agent,
         cli,
         config.model.clone(),
@@ -386,7 +409,11 @@ pub fn job_spec(
         schema,
     )
     .with_sources(attachments, sources.web, remnote)
-    .with_fast(config.fast))
+    .with_fast(config.fast);
+    Ok(match (config.agent, &clis.pi_agent_dir) {
+        (Agent::Pi, Some(agent_dir)) => spec.with_agent_dir(agent_dir.clone()),
+        _ => spec,
+    })
 }
 
 #[cfg(test)]

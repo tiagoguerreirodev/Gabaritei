@@ -116,7 +116,7 @@ fn claude_source_has_no_list_and_explains_it_in_pt_br() {
 const CODEX_JSON: &str = r#"{"models":[
   {"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list",
    "default_reasoning_level":"low",
-   "supported_reasoning_levels":[{"effort":"low","description":"x"},{"effort":"high"},{"effort":"ultra"}],
+   "supported_reasoning_levels":[{"effort":"low","description":"x"},{"effort":"high"},{"effort":"ultra"},{"effort":"minimal"}],
    "service_tiers":[{"id":"priority","name":"Fast"}],
    "base_instructions":"TEXTO-LONGO","model_messages":{"instructions_template":"TEXTO-LONGO"}},
   {"slug":"gpt-reserve","display_name":"Reserve","visibility":"hide",
@@ -136,10 +136,8 @@ fn parse_keeps_only_listed_models() {
 #[test]
 fn parse_maps_efforts_and_drops_unknown_ones() {
     let models = codex::parse_models(CODEX_JSON).unwrap();
-    assert_eq!(
-        models[0].efforts,
-        vec![Effort::Low, Effort::High, Effort::Ultra]
-    );
+    // "ultra" is no longer an effort and "minimal" is not one Codex accepts.
+    assert_eq!(models[0].efforts, vec![Effort::Low, Effort::High]);
     // "turbo" is not a known effort and the repeated "max" is kept once.
     assert_eq!(models[1].efforts, vec![Effort::Max]);
 }
@@ -443,8 +441,12 @@ fn a_catalog_for_an_old_cli_path_does_not_supply_editor_choices() {
 
 #[test]
 fn fallback_efforts_follow_each_agents_cli() {
-    assert_eq!(fallback_efforts(Agent::Codex), Effort::ALL);
+    assert_eq!(fallback_efforts(Agent::Pi), Effort::ALL);
     use Effort::{High, Low, Max, Medium, Xhigh};
+    assert_eq!(
+        fallback_efforts(Agent::Codex),
+        [Low, Medium, High, Xhigh, Max]
+    );
     assert_eq!(
         fallback_efforts(Agent::Claude),
         [Low, Medium, High, Xhigh, Max]
@@ -459,7 +461,7 @@ fn a_model_with_no_efforts_offers_other_models_efforts_in_rank_order() {
         ModelOption {
             id: "a".into(),
             label: "A".into(),
-            efforts: vec![Effort::Ultra, Effort::Medium],
+            efforts: vec![Effort::Max, Effort::Medium],
             supports_fast: false,
         },
         ModelOption {
@@ -473,7 +475,7 @@ fn a_model_with_no_efforts_offers_other_models_efforts_in_rank_order() {
 
     assert_eq!(
         catalog_of(list).role_options(&config).efforts,
-        [Effort::Medium, Effort::High, Effort::Ultra]
+        [Effort::Medium, Effort::High, Effort::Max]
     );
 }
 
@@ -518,7 +520,7 @@ fn model_switch_keeps_fast_when_the_next_model_supports_it() {
 #[test]
 fn agent_switch_without_a_list_leaves_the_model_for_the_user_to_type() {
     let catalog = catalog_of(ready(Agent::Codex, "m1"));
-    let mut config = role(Agent::Codex, "m1", Effort::Ultra);
+    let mut config = role(Agent::Codex, "m1", Effort::Max);
     config.fast = true;
     let next = catalog.change_role(
         &config,

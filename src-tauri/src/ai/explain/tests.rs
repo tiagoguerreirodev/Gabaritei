@@ -23,12 +23,12 @@ struct World {
 fn fake_codex(dir: &Path) -> PathBuf {
     crate::ai::runner::tests::write_script(
         dir,
-        "codex",
+        "pi",
         &format!(
             r#"dir='{}'
 echo x >> "$dir/calls"
 out=""
-while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in --json-output) out="$2"; shift;; esac; shift; done
 cat > "$dir/stdin.txt"
 cp "$dir/answer.json" "$out""#,
             dir.display()
@@ -63,7 +63,8 @@ fn world(explanation: &str, reply: serde_json::Value) -> World {
         dir,
         db,
         secrets,
-        clis: ResolvedClis::new(None, Some(cli)),
+        clis: ResolvedClis::new(None, None)
+            .with_pi(Some(cli), std::path::PathBuf::from("/pi-agent")),
         answer,
         key,
     }

@@ -65,7 +65,7 @@ function backend(
       case "ai_role_options": {
         const { config } = args as { config: RoleConfig };
         const options: RoleOptions = {
-          efforts: ["low", "xhigh", "ultra"],
+          efforts: ["low", "xhigh", "max"],
           showFast: true,
           problem:
             config.model === "antigo"
@@ -118,7 +118,7 @@ const listed: Catalog = {
         {
           id: "gpt-6.2-sol",
           label: "GPT-6.2-Sol",
-          efforts: ["low", "xhigh", "ultra"],
+          efforts: ["low", "xhigh", "max"],
           supportsFast: true,
         },
       ],
@@ -349,7 +349,7 @@ describe("Configurações", () => {
         within(effort)
           .getAllByRole("option")
           .map((o) => o.textContent),
-      ).toEqual(["Baixo", "Extra alto", "Ultra"]);
+      ).toEqual(["Baixo", "Extra alto", "Máximo"]);
     });
   });
 

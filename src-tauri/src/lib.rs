@@ -173,6 +173,7 @@ fn show_startup_error<R: Runtime>(app: &App<R>, error: &AppError) {
 }
 
 fn manage_services<R: Runtime>(app: &App<R>, database: db::Database, paths: paths::AppPaths) {
+    let pi_agent_dir = paths.pi_agent_dir();
     app.manage(database);
     app.manage(paths);
     const FOLDER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -186,6 +187,7 @@ fn manage_services<R: Runtime>(app: &App<R>, database: db::Database, paths: path
     start_backup_schedule(app.handle().clone());
     app.manage(ai::secrets::Secrets::keychain());
     app.manage(ai::catalog::CatalogCache::new(vec![
+        Box::new(ai::catalog::pi::PiSource::new(pi_agent_dir)),
         Box::new(ai::catalog::claude::ClaudeSource),
         Box::new(ai::catalog::codex::CodexSource),
     ]));
